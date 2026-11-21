@@ -96,8 +96,15 @@ LOG_MODULE_REGISTER(rethink_power, LOG_LEVEL_INF);
 #define SLEEP_MIN CONFIG_RETHINK_IDLE_SLEEP_MIN
 #define BUCK2_LOW_MV CONFIG_RETHINK_BUCK2_LOW_MV
 #define BUCK2_HIGH_MV CONFIG_RETHINK_BUCK2_HIGH_MV
-// Battery readings, for the cut-off or BUCK2
-#define BATTERY_CHECKS (LOW_MV > 0 || BUCK2_LOW_MV > 0)
+#if defined(CONFIG_RETHINK_BACKLIGHT_LOW_BATTERY_OFF_MV) && IS_ENABLED(CONFIG_RETHINK_BACKLIGHT)
+#define BL_LOW_MV CONFIG_RETHINK_BACKLIGHT_LOW_BATTERY_OFF_MV
+#else
+#define BL_LOW_MV 0
+#endif
+// The backlight comes back this far over BL_LOW_MV
+#define BL_LOW_HYST_MV 100
+// Battery readings, for the cut-offs or BUCK2
+#define BATTERY_CHECKS (LOW_MV > 0 || BUCK2_LOW_MV > 0 || BL_LOW_MV > 0)
 
 // Framework's gpio-keys entries: mode switch pressed = Bluetooth
 static const struct gpio_dt_spec mode_switch =
@@ -345,8 +352,9 @@ static const struct device *const battery = DEVICE_DT_GET(DT_CHOSEN(zmk_battery)
 // Last reading in mV, -1 for none
 static atomic_t battery_mv = ATOMIC_INIT(-1);
 
-#if LOW_MV > 0
 #define LOW_READINGS 3
+
+#if LOW_MV > 0
 
 // The cut-off; "power lowbat" changes it until the next reset
 static atomic_t low_mv = ATOMIC_INIT(LOW_MV);
@@ -364,6 +372,34 @@ static int read_mv(void) {
     }
     return err ? err : val.val1 * 1000 + val.val2 / 1000;
 }
+
+#if BL_LOW_MV > 0
+// "power bllow" changes it until the next reset
+static atomic_t bl_low_mv = ATOMIC_INIT(BL_LOW_MV);
+static int bl_low_count;
+static bool bl_low;
+
+// Backlight held off after LOW_READINGS readings under bl_low_mv on battery;
+// back with USB power or over bl_low_mv + BL_LOW_HYST_MV
+static void backlight_follow(int mv) {
+    bool usb = zmk_usb_is_powered();
+    int low = atomic_get(&bl_low_mv);
+
+    if (!usb && mv < low) {
+        if (++bl_low_count >= LOW_READINGS && !bl_low) {
+            LOG_WRN("Battery at %d mV, under %d mV: backlight off", mv, low);
+            bl_low = true;
+            rethink_backlight_low_battery(true);
+        }
+        return;
+    }
+    bl_low_count = 0;
+    if (bl_low && (usb || mv >= low + BL_LOW_HYST_MV)) {
+        bl_low = false;
+        rethink_backlight_low_battery(false);
+    }
+}
+#endif
 
 static void battery_check(struct k_work *work);
 static K_WORK_DELAYABLE_DEFINE(battery_work, battery_check);
@@ -393,6 +429,9 @@ static void battery_check(struct k_work *work) {
     rethink_pmic_buck2_check();
 #endif
 
+#if BL_LOW_MV > 0
+    backlight_follow(mv);
+#endif
 #if LOW_MV > 0
     if (zmk_usb_is_powered() || mv >= atomic_get(&low_mv)) {
         low_count = 0;
@@ -502,6 +541,11 @@ static int cmd_stat(const struct shell *sh, size_t argc, char **argv) {
     shell_print(sh, "Off on battery under %d mV%s", (int)atomic_get(&low_mv),
                 IS_ENABLED(CONFIG_RETHINK_LOW_BATTERY_SHIP_MODE) ? " (ship mode)" : "");
 #endif
+#if BL_LOW_MV > 0
+    shell_print(sh, "Backlight off on battery under %d mV, back over %d mV: %s",
+                (int)atomic_get(&bl_low_mv), (int)atomic_get(&bl_low_mv) + BL_LOW_HYST_MV,
+                bl_low ? "off now" : "allowed now");
+#endif
 #if BUCK2_LOW_MV > 0
     int32_t uv;
 
@@ -535,6 +579,21 @@ static int cmd_stat(const struct shell *sh, size_t argc, char **argv) {
 #endif
     return 0;
 }
+
+#if BL_LOW_MV > 0
+static int cmd_bllow(const struct shell *sh, size_t argc, char **argv) {
+    long mv = strtol(argv[1], NULL, 0);
+
+    if (mv < 0 || mv > 4500) {
+        shell_error(sh, "Expected 0-4500 mV");
+        return -EINVAL;
+    }
+    atomic_set(&bl_low_mv, mv);
+    shell_print(sh, "Backlight off on battery under %ld mV until the next reset (%d readings, 10 s "
+                "apart)", mv, LOW_READINGS);
+    return 0;
+}
+#endif
 
 #if LOW_MV > 0
 static int cmd_lowbat(const struct shell *sh, size_t argc, char **argv) {
@@ -603,6 +662,10 @@ SHELL_STATIC_SUBCMD_SET_CREATE(
 #if LOW_MV > 0
     SHELL_CMD_ARG(lowbat, NULL, "<mV>: low-battery cut-off until the next reset", cmd_lowbat, 2,
                   0),
+#endif
+#if BL_LOW_MV > 0
+    SHELL_CMD_ARG(bllow, NULL, "<mV>: backlight's low-battery cut-off until the next reset",
+                  cmd_bllow, 2, 0),
 #endif
 #if BUCK2_LOW_MV > 0
     SHELL_CMD_ARG(buck2, NULL,

@@ -19,6 +19,10 @@ if(CONFIG_RETHINK_ADAPTER)
   target_sources(app PRIVATE src/adapter.c src/expander.c)
 endif()
 
+if(CONFIG_RETHINK_IDLE_TIMER)
+  target_sources(app PRIVATE src/idle_timer.c)
+endif()
+
 if(CONFIG_RETHINK_MATRIX)
   target_sources(app PRIVATE src/matrix.c)
 endif()

@@ -125,7 +125,7 @@ ThinkPad T420 keyboard on the Mezzanine connector (2x20 pins). Mapped with `reth
   | Up, Down, Left, Right | Stop, play/pause, previous, next |
 
   Battery (F3), wireless (F5), camera (F6), hibernate (F12), ThinkLight (PgUp) and zoom (Space) have no standard key code. The embedded keypad is the same as on `rethink_l420`.
-- **Caps Lock LED** (Mezzanine 21) follows the host. The power, mute and mic mute LEDs rest on their pull-ups.
+- **Caps Lock LED** (Mezzanine 21) follows the host; on battery it goes off after 3 minutes unused and the next key or stick movement lights it again (`CONFIG_RETHINK_LOCK_LEDS_IDLE_OFF_S`). The power, mute and mic mute LEDs rest on their pull-ups.
 - **Not on this keyboard:** backlight. KBDID0-2 (Mezzanine 25, 27, 29) meet the adapter's backlight PWM, GND and BL_5V, so keep JP3 open; P1.17 stays unused.
 - **TrackPoint** (Mezzanine 37-40): a mouse, see [Pointing stick](pointing-stick.md).
 - **Name:** "ReThink T420".
@@ -147,8 +147,8 @@ ThinkPad T480 keyboard on FFC2: the 36-pin matrix cable and the 12-pin cable (Tr
   | PrtSc | Snipping tool (Win+Shift+S) |
 
   Fn lock (Fn+Esc), Bluetooth (F10), keyboard settings (F11) and the star key (F12) are left out for now; Fn+Space is the backlight (below).
-- **Caps Lock LED** follows the host. The Fn lock, mute and mic mute LEDs rest on their pull-ups.
-- **Backlight:** on the 12-pin cable (BL_5V from the adapter's boost, PWM on P1.17), Fn+Space cycles low, high, off (51 % and 100 % of `CONFIG_RETHINK_BACKLIGHT_MAX_DUTY`, 10 %). Off after 30 s without a key or the stick (`CONFIG_ZMK_IDLE_TIMEOUT`), on again at the next one. Off at each start; `CONFIG_RETHINK_BACKLIGHT_RESTORE=y` brings back the last step instead (ZMK saves it a minute after a change). Unlocked only when the keyboard grounds KBD_BL_DTCT (`bl-detect-gpios`), which then rests on a pull-down; on its pull-up it drew about 35 µA on the E580, System OFF included. Untested on a backlit T480 keyboard. In the shell, `backlight` shows the brightness, duty cycle, PWM frequency and interlock; `backlight khz <1-100>` and `backlight max <1-50>` change the PWM frequency and the duty cycle at full brightness until reboot.
+- **Caps Lock LED** follows the host, off after 3 minutes unused on battery as on `rethink_t420`. The Fn lock, mute and mic mute LEDs rest on their pull-ups.
+- **Backlight:** on the 12-pin cable (BL_5V from the adapter's boost, PWM on P1.17), Fn+Space cycles low, high, off (51 % and 100 % of `CONFIG_RETHINK_BACKLIGHT_MAX_DUTY`, 10 %). On battery, off after 30 s without a key, the stick or a button, on again at the next one (`CONFIG_RETHINK_BACKLIGHT_IDLE_OFF_S`); on USB power it stays on (`CONFIG_RETHINK_BACKLIGHT_USB_IDLE_OFF_S`, 0). Changes ramp over 250 ms (`CONFIG_RETHINK_BACKLIGHT_RAMP_MS`), the power-off included. On battery under 3.4 V (three readings 10 s apart) it goes off and can't be switched on until USB power or 3.5 V; even then it stays off until switched on (`CONFIG_RETHINK_BACKLIGHT_LOW_BATTERY_OFF_MV`). So the keyboard runs longer before its own cut-off at 3.3 V. Off at each start; `CONFIG_RETHINK_BACKLIGHT_RESTORE=y` brings back the last step instead (ZMK saves it a minute after a change). Unlocked only when the keyboard grounds KBD_BL_DTCT (`bl-detect-gpios`), which then rests on a pull-down; on its pull-up it drew about 35 µA on the E580, System OFF included. Untested on a backlit T480 keyboard. In the shell, `backlight` shows the brightness, duty cycle, PWM frequency and interlock; `backlight khz <1-100>` and `backlight max <1-50>` change the PWM frequency and the duty cycle at full brightness until reboot.
 - **TrackPoint:** TP2 on the 12-pin cable, at 3.3 V (adapter JP7, JP8, JP9 at 1-2, `CONFIG_RETHINK_TP2_SUPPLY_3V3`), a mouse; its buttons come over the matrix cable (pins 33-35) to the adapter and on to the stick. This generation's sticks (T480, E580) have no press-to-select, so Alt+Fn+F8 isn't bound to it. See [Pointing stick](pointing-stick.md).
 - **Name:** "ReThink T480".
 
@@ -158,6 +158,6 @@ ThinkPad E580 keyboard with numpad on FFC2: the 40-pin matrix cable and the 12-p
 
 - **As `rethink_t480`,** with the numpad: the physical layout `rethink_e580_layout`, 107 positions. The main block is at the T420's positions, the ISO keyboard's `#` and `\` right of LShift included (unscanned); the numpad on DRV16/17 and SENSE2/3 x DRV9/11/12.
 - **Numpad:** keypad codes, so the host's Num Lock picks digits or navigation; its top row sends keypad `=`, `(` and `)` (Linux and Android take those two, Windows ignores them) and Backspace. Fn+keypad `=` opens the calculator and Fn+Backspace sleeps, as their keycaps show.
-- **Caps Lock and Num Lock LEDs** follow the host.
+- **Caps Lock and Num Lock LEDs** follow the host, off after 3 minutes unused on battery as on `rethink_t420`.
 - **Backlight:** as `rethink_t480`, at 20 % duty at full brightness (`rethink_e580.conf`). Tried on the E580 (01YN773): about 5 mA from the battery per 1 % (at 20 %: 93-100 mA at the high step), silent at 50 kHz ([Keyboard power](https://github.com/Ziemniaczenka/ReThink_Keyboard/blob/main/docs/keyboard_power.md)).
 - **Name:** "ReThink E580".

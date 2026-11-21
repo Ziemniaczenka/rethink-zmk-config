@@ -247,6 +247,21 @@ config RETHINK_LOW_BATTERY_OFF_MV
 	  The voltage comes from the zmk,battery device (framework-cb's fuel
 	  gauge, GAUGE_VOLTAGE); the level would depend on the battery model.
 
+config RETHINK_BACKLIGHT_LOW_BATTERY_OFF_MV
+	int "Backlight off on battery below this voltage (mV, 0 = never)"
+	default 3400
+	range 0 4500
+	depends on SENSOR
+	depends on $(dt_chosen_enabled,$(RETHINK_DT_CHOSEN_BATTERY))
+	depends on RETHINK_BACKLIGHT
+	help
+	  Three readings 10 s apart under it, without USB power: the backlight
+	  goes off, so the keyboard runs longer before
+	  RETHINK_LOW_BATTERY_OFF_MV. It stays off: only the user switches it
+	  on again, which works once USB power comes or the cell is 100 mV
+	  over this voltage (it recovers some once the backlight's current
+	  stops).
+
 config RETHINK_LOW_BATTERY_SHIP_MODE
 	bool "Low-battery off in the nPM1300's ship mode"
 	default y
@@ -360,6 +375,18 @@ config RETHINK_ADAPTER_INIT_PRIORITY
 
 config RETHINK_ADAPTER_LED_SELFTEST
 	bool "Light each status LED in turn at boot"
+
+config RETHINK_LOCK_LEDS_IDLE_OFF_S
+	int "Lock LEDs off after this long unused on battery (s, 0 = never)"
+	default 180
+	depends on ZMK_HID_INDICATORS
+	help
+	  A lit Caps Lock or Num Lock LED draws 1.7-3.4 mA on the keyboards
+	  measured, about as much as the rest of the idle board. On battery
+	  they go off after this long without a key, the stick or a button,
+	  and the next one lights them again (that input is still sent). On
+	  USB power they stay lit. The backlight goes off sooner
+	  (RETHINK_BACKLIGHT_IDLE_OFF_S).
 
 config RETHINK_ADAPTER_TEST
 	bool "Adapter bring-up shell commands"
@@ -668,6 +695,12 @@ config RETHINK_RESET_DIAG
 
 DT_COMPAT_RETHINK_BACKLIGHT := rethink,backlight
 
+config RETHINK_IDLE_TIMER
+	bool
+	default y if RETHINK_BACKLIGHT || (RETHINK_ADAPTER && ZMK_HID_INDICATORS)
+	help
+	  Shared timers for the backlight's and the lock LEDs' time unused.
+
 config RETHINK_BACKLIGHT
 	bool "ReThink backlight power chain and PWM"
 	default $(dt_compat_enabled,$(DT_COMPAT_RETHINK_BACKLIGHT))
@@ -685,6 +718,28 @@ config RETHINK_BACKLIGHT_TAP_UNLOCK
 	  For the hardware tester, to try the backlight power chain without a
 	  backlit keyboard: bypasses KBD_BL_DTCT until reboot. Keyboards leave
 	  it off, so only a detected backlit keyboard unlocks the backlight.
+
+config RETHINK_BACKLIGHT_IDLE_OFF_S
+	int "Backlight off after this long unused on battery (s, 0 = never)"
+	default 30
+	help
+	  Without a key, the stick or a button for this long, the backlight
+	  goes off; the next one lights it again at its step.
+
+config RETHINK_BACKLIGHT_USB_IDLE_OFF_S
+	int "Backlight off after this long unused on USB power (s, 0 = never)"
+	default 0
+	help
+	  As RETHINK_BACKLIGHT_IDLE_OFF_S, while USB power is present.
+
+config RETHINK_BACKLIGHT_RAMP_MS
+	int "Brightness changes ramp over this long (ms, 0 = at once)"
+	default 250
+	range 0 2000
+	help
+	  Fn+Space, the idle timeout and the power-off dim or light the
+	  backlight in 10 ms steps, even in perceived brightness (the square
+	  root of the duty cycle).
 
 config RETHINK_BACKLIGHT_RESTORE
 	bool "Restore the backlight's last step at each start"

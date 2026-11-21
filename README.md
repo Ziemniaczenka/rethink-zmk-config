@@ -151,8 +151,8 @@ All of them log at ZMK debug level. The USB driver logs only warnings (at info l
 ├── CMakeLists.txt, Kconfig      Module sources and options (CONFIG_RETHINK_*)
 ├── src/                         Pairing button, profile and blue LEDs, adapter control, expander
 │                                registers, matrix, bring-up commands, backlight,
-│                                pointing stick and its key behavior, power off (wired,
-│                                low battery, unused),
+│                                idle timers (backlight, lock LEDs), pointing stick and
+│                                its key behavior, power off (wired, low battery, unused),
 │                                ble and reset diagnostics shells
 ├── include/rethink/             Public API (adapter.h, expander.h, backlight.h, trackpoint.h,
 │                                reset_diag.h)

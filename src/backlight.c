@@ -5,6 +5,8 @@
 
 #define DT_DRV_COMPAT rethink_backlight
 
+#include <math.h>
+
 #include <zephyr/device.h>
 #include <zephyr/drivers/gpio.h>
 #include <zephyr/drivers/led.h>
@@ -16,6 +18,7 @@
 #include <zephyr/sys/util.h>
 
 #include <rethink/backlight.h>
+#include <rethink/idle_timer.h>
 
 #if IS_ENABLED(CONFIG_RETHINK_ADAPTER)
 #include <rethink/adapter.h>
@@ -29,8 +32,14 @@
 
 #if HOLD_FOR_SETTINGS
 #include <zephyr/settings/settings.h>
+#endif
+#if IS_ENABLED(CONFIG_ZMK_BACKLIGHT)
 #include <zmk/backlight.h>
 #endif
+
+// Off after this long without input, back with the next input
+#define IDLE_BATTERY_MS (CONFIG_RETHINK_BACKLIGHT_IDLE_OFF_S * 1000U)
+#define IDLE_USB_MS (CONFIG_RETHINK_BACKLIGHT_USB_IDLE_OFF_S * 1000U)
 
 LOG_MODULE_REGISTER(rethink_backlight, CONFIG_RETHINK_BACKLIGHT_LOG_LEVEL);
 
@@ -42,6 +51,11 @@ BUILD_ASSERT(DT_NUM_INST_STATUS_OKAY(DT_DRV_COMPAT) == 1, "Exactly one rethink,b
 // out; above the Kconfig range (20) BUCK1 may not keep up
 #define SHELL_DUTY_LIMIT 50
 #define KCONFIG_DUTY_LIMIT 20
+
+// Duty cycle changes ramp over RAMP_MS in RAMP_STEP_MS steps
+#define RAMP_MS CONFIG_RETHINK_BACKLIGHT_RAMP_MS
+#define RAMP_STEP_MS 10
+#define RAMP_STEPS MAX(RAMP_MS / RAMP_STEP_MS, 1)
 
 // VLED_BL from VBAT or VSYS leaves BUCK1 alone
 #define SWITCH_VIN (HAS(vin_supply) && IS_ENABLED(CONFIG_RETHINK_BACKLIGHT_SUPPLY_BUCK1))
@@ -64,14 +78,24 @@ struct backlight_data {
     uint32_t period_ns;
     uint8_t max_duty;
     uint8_t brightness;
+    // Duty cycle in 0.01 % now, and the ramp toward ramp_to
+    uint16_t duty;
+    uint16_t ramp_from;
+    uint16_t ramp_to;
+    uint8_t ramp_step;
     bool powered;
     bool unlocked;
     bool warned;
     bool held;
+    bool idle;
+    bool low_battery;
     bool shut_down;
 };
 
 static const struct device *const backlight = DEVICE_DT_INST_GET(0);
+
+static void ramp_handler(struct k_work *work);
+static K_WORK_DELAYABLE_DEFINE(ramp_work, ramp_handler);
 
 // Read again before each power-on, not trusted from boot: the keyboard may
 // have been swapped or reseated since
@@ -133,12 +157,81 @@ static void power_off(const struct device *dev) {
 }
 
 // Call with data->lock held
-static int apply(const struct device *dev) {
+static int set_duty(const struct device *dev, uint16_t duty) {
     const struct backlight_config *cfg = dev->config;
+    struct backlight_data *data = dev->data;
+
+    data->duty = duty;
+    int err = pwm_set_dt(&cfg->pwm, data->period_ns,
+                         (uint32_t)((uint64_t)data->period_ns * duty / 10000));
+    if (err) {
+        LOG_ERR("Failed to set PWM (%d)", err);
+    }
+    return err;
+}
+
+// Brightness looks roughly like the square root of the duty cycle: steps even
+// in that, so a ramp doesn't jump at its low end
+static uint16_t ramp_duty(uint16_t from, uint16_t to, int step) {
+    float a = sqrtf(from);
+    float b = sqrtf(to);
+    float p = a + (b - a) * (float)step / (float)RAMP_STEPS;
+
+    return (uint16_t)(p * p + 0.5f);
+}
+
+// The target reached: the power chain goes off at 0. Call with data->lock held
+static void ramp_done(const struct device *dev) {
+    struct backlight_data *data = dev->data;
+
+    if (data->ramp_to == 0 && data->powered) {
+        power_off(dev);
+        data->powered = false;
+    }
+}
+
+// Call with data->lock held
+static int ramp_start(const struct device *dev, uint16_t target) {
+    struct backlight_data *data = dev->data;
+
+    data->ramp_from = data->duty;
+    data->ramp_to = target;
+    data->ramp_step = 0;
+    if (RAMP_MS == 0 || data->duty == target) {
+        k_work_cancel_delayable(&ramp_work);
+        // Also applies a new PWM period
+        int err = set_duty(dev, target);
+        ramp_done(dev);
+        return err;
+    }
+    k_work_reschedule(&ramp_work, K_NO_WAIT);
+    return 0;
+}
+
+static void ramp_handler(struct k_work *work) {
+    struct backlight_data *data = backlight->data;
+
+    k_mutex_lock(&data->lock, K_FOREVER);
+    if (!data->shut_down && data->duty != data->ramp_to) {
+        data->ramp_step++;
+        set_duty(backlight, data->ramp_step >= RAMP_STEPS
+                                ? data->ramp_to
+                                : ramp_duty(data->ramp_from, data->ramp_to, data->ramp_step));
+        if (data->duty == data->ramp_to) {
+            ramp_done(backlight);
+        } else {
+            k_work_schedule(&ramp_work, K_MSEC(RAMP_STEP_MS));
+        }
+    }
+    k_mutex_unlock(&data->lock);
+}
+
+// Call with data->lock held
+static int apply(const struct device *dev) {
     struct backlight_data *data = dev->data;
     bool want = data->brightness > 0;
 
-    if (data->shut_down || data->held) {
+    if (data->shut_down || data->held || data->idle || data->low_battery) {
         want = false;
     } else if (want && !IS_ENABLED(CONFIG_RETHINK_BOOST_FITTED)) {
         if (!data->warned) {
@@ -162,20 +255,8 @@ static int apply(const struct device *dev) {
         data->powered = true;
     }
 
-    uint32_t pulse =
-        want ? (uint32_t)((uint64_t)data->period_ns * data->brightness * data->max_duty / (100 * 100))
-             : 0;
-    int err = pwm_set_dt(&cfg->pwm, data->period_ns, pulse);
-    if (err) {
-        LOG_ERR("Failed to set PWM (%d)", err);
-    }
-
-    if (!want && data->powered) {
-        power_off(dev);
-        data->powered = false;
-    }
-
-    return err;
+    // Off: the power chain goes off once the ramp reaches 0
+    return ramp_start(dev, want ? data->brightness * data->max_duty : 0);
 }
 
 static int backlight_set_brightness(const struct device *dev, uint32_t led, uint8_t value) {
@@ -210,12 +291,80 @@ void rethink_backlight_unlock(void) {
     k_mutex_unlock(&data->lock);
 }
 
+// ZMK's own state is switched off both ways: it may have been switched on
+// while held, and only the user switches the backlight on again (high power,
+// hardly noticed in daylight)
+static void zmk_off(void) {
+#if IS_ENABLED(CONFIG_ZMK_BACKLIGHT)
+    zmk_backlight_set_brt(0);
+#endif
+}
+
+void rethink_backlight_low_battery(bool low) {
+    struct backlight_data *data = backlight->data;
+
+    k_mutex_lock(&data->lock, K_FOREVER);
+    bool change = data->low_battery != low;
+    k_mutex_unlock(&data->lock);
+    if (!change) {
+        return;
+    }
+
+    if (!low) {
+        // Still held: nothing lights
+        zmk_off();
+    }
+    k_mutex_lock(&data->lock, K_FOREVER);
+    data->low_battery = low;
+    if (low) {
+        LOG_WRN("Backlight off: low battery");
+    } else {
+        LOG_INF("Backlight may be switched on again: USB power or the battery recovered");
+    }
+    apply(backlight);
+    k_mutex_unlock(&data->lock);
+    if (low) {
+        // Held now: ramps out
+        zmk_off();
+    }
+}
+
+#if IDLE_BATTERY_MS > 0 || IDLE_USB_MS > 0
+static void idle_changed(bool idle) {
+    struct backlight_data *data = backlight->data;
+
+    k_mutex_lock(&data->lock, K_FOREVER);
+    data->idle = idle;
+    apply(backlight);
+    k_mutex_unlock(&data->lock);
+}
+
+RETHINK_IDLE_TIMER_DEFINE(idle_timer, IDLE_BATTERY_MS, IDLE_USB_MS, idle_changed);
+#endif
+
 void rethink_backlight_shutdown(void) {
     struct backlight_data *data = backlight->data;
 
     k_mutex_lock(&data->lock, K_FOREVER);
     data->shut_down = true;
-    apply(backlight);
+    uint16_t from = data->duty;
+    k_mutex_unlock(&data->lock);
+    // A ramp step running now saw shut_down, or rescheduled itself before it
+    k_work_cancel_delayable(&ramp_work);
+
+    // Dims to off over the ramp time, in this thread: nothing else changes it
+    // now, and the power-off may run on the system work queue
+    for (int step = 1; step < RAMP_STEPS && from > 0; step++) {
+        k_mutex_lock(&data->lock, K_FOREVER);
+        set_duty(backlight, ramp_duty(from, 0, step));
+        k_mutex_unlock(&data->lock);
+        k_msleep(RAMP_STEP_MS);
+    }
+
+    k_mutex_lock(&data->lock, K_FOREVER);
+    set_duty(backlight, 0);
+    data->ramp_to = 0;
+    ramp_done(backlight);
     k_mutex_unlock(&data->lock);
 }
 
@@ -246,6 +395,10 @@ static int backlight_init(const struct device *dev) {
     if (err) {
         LOG_ERR("Failed to stop PWM (%d)", err);
     }
+
+#if IDLE_BATTERY_MS > 0 || IDLE_USB_MS > 0
+    rethink_idle_timer_start(&idle_timer);
+#endif
 
     LOG_INF("Ready: VLED_BL from %s, PWM %u Hz, max duty %d%%, backlit keyboard %s",
             IS_ENABLED(CONFIG_RETHINK_BACKLIGHT_SUPPLY_BUCK1)  ? "BUCK1"
@@ -296,14 +449,13 @@ static long arg_in(const struct shell *sh, const char *arg, long min, long max) 
 }
 
 static void print_state(const struct shell *sh, const struct backlight_data *data) {
-    uint32_t duty_permille = (uint32_t)data->brightness * data->max_duty / 10;
-
-    shell_print(sh, "Brightness %d%%: duty %u.%u%% (max %d%%), PWM %u Hz, power chain %s",
-                data->brightness, data->powered ? duty_permille / 10 : 0,
-                data->powered ? duty_permille % 10 : 0, data->max_duty,
+    shell_print(sh, "Brightness %d%%: duty %u.%02u%% (max %d%%), PWM %u Hz, power chain %s",
+                data->brightness, data->duty / 100, data->duty % 100, data->max_duty,
                 (uint32_t)(NSEC_PER_SEC / data->period_ns), data->powered ? "on" : "off");
-    shell_print(sh, "Backlit keyboard %s%s", detect_name(),
-                data->unlocked ? ", unlocked by user" : "");
+    shell_print(sh, "Backlit keyboard %s%s%s%s", detect_name(),
+                data->unlocked ? ", unlocked by user" : "",
+                data->low_battery ? "; off for the low battery" : "",
+                data->idle ? "; off while unused" : "");
 }
 
 static int cmd_backlight(const struct shell *sh, size_t argc, char **argv) {

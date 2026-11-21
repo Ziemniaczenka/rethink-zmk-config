@@ -32,6 +32,7 @@ What a keyboard has (status LEDs, KBD_BL_DTCT pin, backlight) is set by its shie
 | `CONFIG_RETHINK_PAIRING_BUTTON_RECOVERY_MS` | 10000 | Hold time to reboot into the bootloader, 0 = off |
 | `CONFIG_RETHINK_POWER` | y | Power off (System OFF with everything off) and its reasons below; `power` shell commands |
 | `CONFIG_RETHINK_LOW_BATTERY_OFF_MV` | 3300 | Power off on battery below this voltage, until USB; 0 = never |
+| `CONFIG_RETHINK_BACKLIGHT_LOW_BATTERY_OFF_MV` | 3400 | Backlight off on battery under this voltage (three readings 10 s apart); it can be switched on again with USB power or 100 mV over it, never by itself; 0 = never |
 | `CONFIG_RETHINK_LOW_BATTERY_SHIP_MODE` | y | That power-off in the nPM1300's ship mode (everything off) instead of System OFF |
 | `CONFIG_RETHINK_BUCK2_LOW_MV` | 3550 | BUCK2 at 3.0 V under this battery voltage, out of dropout (about 3 mA); 0 = never switched |
 | `CONFIG_RETHINK_BUCK2_HIGH_MV` | 3650 | BUCK2 at 3.3 V again over this battery voltage |
@@ -49,11 +50,14 @@ What a keyboard has (status LEDs, KBD_BL_DTCT pin, backlight) is set by its shie
 | `CONFIG_RETHINK_CONNECTED_LED_TIMEOUT_MS` | 3000 | How long the blue LED stays on |
 | `CONFIG_RETHINK_ADAPTER` | if `rethink,adapter-ctrl` in DT | Adapter bring-up, status LEDs, BOOST_EN, KBD_BL_DTCT |
 | `CONFIG_RETHINK_ADAPTER_LED_SELFTEST` | n | Light each status LED in turn at boot |
+| `CONFIG_RETHINK_LOCK_LEDS_IDLE_OFF_S` | 180 | Caps Lock and Num Lock LEDs off after this long unused on battery (1.7-3.4 mA each), lit again by the next input; on USB power they stay lit; 0 = never |
 | `CONFIG_RETHINK_ADAPTER_TEST` | n | `adapter` shell commands for bring-up (set by the `rethink-usb-shell` snippet) |
 | `CONFIG_RETHINK_MATRIX` | if `rethink,matrix` in DT | Matrix with expander columns, direct keys and ghost-key blocking |
 | `CONFIG_RETHINK_BACKLIGHT` | if `rethink,backlight` in DT | Backlight power chain, PWM and interlock (use with `CONFIG_ZMK_BACKLIGHT`) |
+| `CONFIG_RETHINK_BACKLIGHT_RAMP_MS` | 250 | Brightness changes (Fn+Space, idle, power-off) ramp over this long, even in perceived brightness; 0 = at once |
 | `CONFIG_RETHINK_BACKLIGHT_RESTORE` | n | The backlight's last step at each start (ZMK saves it a minute after a change); n: each start as the first (`CONFIG_ZMK_BACKLIGHT_ON_START`, off on the FFC2 shields). Either way it stays off until the settings are loaded |
-| `CONFIG_ZMK_IDLE_TIMEOUT` (ZMK's) | 30000 | Milliseconds without a key or the stick before the backlight goes off (`CONFIG_ZMK_BACKLIGHT_AUTO_OFF_IDLE`, set in the FFC2 shields); nothing else uses ZMK's idle state here |
+| `CONFIG_RETHINK_BACKLIGHT_IDLE_OFF_S` | 30 | Backlight off after this long without a key, the stick or a button, on battery; the next one lights it again; 0 = never |
+| `CONFIG_RETHINK_BACKLIGHT_USB_IDLE_OFF_S` | 0 | The same on USB power |
 | `CONFIG_RETHINK_BACKLIGHT_TAP_UNLOCK` | y on `rethink_hw_tester`, else n | Triple tap of the pairing button unlocks the backlight until reboot, bypassing KBD_BL_DTCT |
 | `CONFIG_RETHINK_TRACKPOINT` | if `rethink,trackpoint` in DT | Pointing stick power, reset, PS/2 link and pointing |
 | `CONFIG_RETHINK_TRACKPOINT_IDLE_OFF_MIN` | 10 | Minutes with neither the stick nor a key used before the stick is powered off; 0 = never |

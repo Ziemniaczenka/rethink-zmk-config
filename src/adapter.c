@@ -16,6 +16,7 @@
 #include <rethink/expander.h>
 
 #if IS_ENABLED(CONFIG_ZMK_HID_INDICATORS)
+#include <rethink/idle_timer.h>
 #include <zmk/event_manager.h>
 #include <zmk/events/hid_indicators_changed.h>
 #endif
@@ -371,12 +372,48 @@ SYS_INIT(adapter_init, POST_KERNEL, CONFIG_RETHINK_ADAPTER_INIT_PRIORITY);
 #define HID_INDICATOR_NUM_LOCK BIT(0)
 #define HID_INDICATOR_CAPS_LOCK BIT(1)
 
+#define LOCK_IDLE_MS (CONFIG_RETHINK_LOCK_LEDS_IDLE_OFF_S * 1000U)
+
+// The host's last LED report; the LEDs show it unless idle
+static atomic_t host_indicators;
+static atomic_t lock_idle;
+
+static void lock_leds_update(void) {
+    if (!ready) {
+        return;
+    }
+
+    atomic_val_t ind = atomic_get(&host_indicators);
+    bool show = !atomic_get(&lock_idle);
+
+    rethink_adapter_led_set(RETHINK_LED_CAPSLOCK, show && (ind & HID_INDICATOR_CAPS_LOCK));
+    rethink_adapter_led_set(RETHINK_LED_NUMLOCK, show && (ind & HID_INDICATOR_NUM_LOCK));
+}
+
+#if LOCK_IDLE_MS > 0
+// Off after LOCK_IDLE_MS without input on battery, lit again by the next
+// input; on USB power they stay lit
+static void lock_idle_changed(bool idle) {
+    atomic_set(&lock_idle, idle);
+    lock_leds_update();
+}
+
+RETHINK_IDLE_TIMER_DEFINE(lock_timer, LOCK_IDLE_MS, 0, lock_idle_changed);
+
+static int lock_idle_init(void) {
+    rethink_idle_timer_start(&lock_timer);
+    return 0;
+}
+
+SYS_INIT(lock_idle_init, APPLICATION, CONFIG_APPLICATION_INIT_PRIORITY);
+#endif
+
 static int indicators_listener(const zmk_event_t *eh) {
     const struct zmk_hid_indicators_changed *ev = as_zmk_hid_indicators_changed(eh);
 
-    if (ev && ready) {
-        rethink_adapter_led_set(RETHINK_LED_CAPSLOCK, ev->indicators & HID_INDICATOR_CAPS_LOCK);
-        rethink_adapter_led_set(RETHINK_LED_NUMLOCK, ev->indicators & HID_INDICATOR_NUM_LOCK);
+    if (ev) {
+        atomic_set(&host_indicators, ev->indicators);
+        lock_leds_update();
     }
 
     return ZMK_EV_EVENT_BUBBLE;
