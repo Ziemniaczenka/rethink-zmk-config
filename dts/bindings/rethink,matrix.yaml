@@ -58,10 +58,18 @@ properties:
   settle-us:
     type: int
     default: 5
+    description: Wait after driving a column before reading the rows.
+
+  recover-us:
+    type: int
+    default: 50
     description: |
-      Wait after switching a column before reading the rows. A released
-      open-drain column recovers through the row pull-ups, slower than a
-      driven one.
+      Longest wait after releasing a Control Board column whose keys are
+      pressed, until their rows read inactive again; then the next column
+      is driven. A released open-drain column leaves those rows to the row
+      pull-ups, which also charge the column through the keys: read too
+      early, the next column shows the same keys. The longest wait is
+      logged: 28 us on a T60 keyboard.
 
   debounce-press-ms:
     type: int

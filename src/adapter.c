@@ -74,6 +74,15 @@ static const struct {
 #endif
 };
 
+#define GND_PIN(node_id, prop, idx) DT_GPIO_PIN_BY_IDX(node_id, prop, idx),
+
+// Driven low: a key's ground where the keyboard has no other (T60 Fn)
+static const uint8_t gnd_pins[] = {
+#if DT_INST_NODE_HAS_PROP(0, gnd_gpios)
+    DT_INST_FOREACH_PROP_ELEM(0, gnd_gpios, GND_PIN)
+#endif
+};
+
 static const uint8_t leds[RETHINK_LED_COUNT] = {
     [RETHINK_LED_PWR] = PIN_OR_NONE(pwr_led_gpios),
     [RETHINK_LED_MUTE] = PIN_OR_NONE(mute_led_gpios),
@@ -196,7 +205,8 @@ static int led_apply(uint8_t pin, bool on) {
 // to 80 µA (U1 datasheet, ΔIDD); an adapter without a keyboard drew 0.5 mA
 // from LED_3V3, which stays on in System OFF. A pull-up costs current only
 // while something holds its pin low: KBD_BL_DTCT keeps its pull-up unless a
-// backlit keyboard grounds it, then rests on a pull-down. Status LEDs go off.
+// backlit keyboard grounds it, then rests on a pull-down. Grounds are driven
+// low, System OFF included. Status LEDs go off.
 static int park_pins(void) {
     int err = 0;
 
@@ -209,6 +219,13 @@ static int park_pins(void) {
 
     if (!err && bl_detect != NO_PIN) {
         err = park_bl_detect();
+    }
+
+    for (size_t i = 0; i < ARRAY_SIZE(gnd_pins) && !err; i++) {
+        err = rethink_exp_configure(gnd_pins[i], RETHINK_EXP_OUT_LOW);
+        if (err) {
+            LOG_ERR("Failed to drive expander pin %u low (%d)", gnd_pins[i], err);
+        }
     }
 
     for (size_t i = 0; i < RETHINK_LED_COUNT && !err; i++) {

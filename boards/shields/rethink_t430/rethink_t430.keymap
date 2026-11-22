@@ -1,0 +1,108 @@
+/*
+ * Copyright (c) 2026 Ziemniaczenka
+ * SPDX-License-Identifier: MIT
+ *
+ * ThinkPad T430, ISO or ANSI. Each key sends the standard key code of its
+ * position; the host's layout (Norwegian, UK, US, ...) gives the legends. The
+ * comments name the keys by their UK ISO legends: ` left of 1, \ right of
+ * LShift (NUBS). The ISO keyboard's # left of Enter and the ANSI keyboard's
+ * \ above Enter share one position, which sends BSLH: Windows and Linux
+ * treat it as #/~ under a UK layout, as \/| under a US one. The ANSI
+ * keyboard lacks \ right of LShift.
+ *
+ * Above the keyboard: mute, volume down/up, mic mute (F20, which Linux treats
+ * as mic mute), ThinkVantage and power. ThinkVantage and power send nothing.
+ *
+ * F1-F12 send F1-F12. Fn does what the keycaps show where a standard key
+ * code exists: lock (Win+L) on F3, sleep on F4, display (Win+P) on F7,
+ * brightness down/up on F8/F9, media on F10-F12, and the ThinkPad's ScrLk
+ * on K, Pause on P, Break on B, SysRq on S. Battery, camera and ThinkLight
+ * have none and are left out. Fn+Space cycles the backlight: low, high, off.
+ *
+ * Fn+F5 (wireless on the keycap, which has no key code) switches the
+ * TrackPoint on and off; Ctrl+Fn+F5 recalibrates it, with the hands off the
+ * stick; Alt+Fn+F5 switches press-to-select (clicking by pressing the stick)
+ * on and off; Shift+Fn+F5 switches scrolling with the middle button held on
+ * and off (off: a plain middle button, for programs that pan with it). Both
+ * are kept in flash.
+ */
+
+#include <behaviors.dtsi>
+#include <dt-bindings/zmk/backlight.h>
+#include <dt-bindings/zmk/keys.h>
+#include <dt-bindings/rethink/trackpoint.h>
+
+#define FN 1
+
+/ {
+    behaviors {
+        // Fn+F5: TrackPoint on/off; with Ctrl: recalibrate; with Alt:
+        // press-to-select on/off; with Shift: middle-button scrolling on/off
+        tp_f5: tp_f5 {
+            compatible = "zmk,behavior-mod-morph";
+            #binding-cells = <0>;
+            bindings = <&tp_f5_alt>, <&tp TP_SCROLL_TOG>;
+            mods = <(MOD_LSFT|MOD_RSFT)>;
+        };
+        tp_f5_alt: tp_f5_alt {
+            compatible = "zmk,behavior-mod-morph";
+            #binding-cells = <0>;
+            bindings = <&tp_f5_ctrl>, <&tp TP_PTS_TOG>;
+            mods = <(MOD_LALT|MOD_RALT)>;
+        };
+        tp_f5_ctrl: tp_f5_ctrl {
+            compatible = "zmk,behavior-mod-morph";
+            #binding-cells = <0>;
+            bindings = <&tp TP_TOG>, <&tp TP_RECAL>;
+            mods = <(MOD_LCTL|MOD_RCTL)>;
+        };
+    };
+
+    keymap {
+        compatible = "zmk,keymap";
+
+        base_layer {
+            display-name = "Base";
+            bindings = <
+                // Mute        VolDn         VolUp         MicMute  ThinkVantage  Power
+                   &kp C_MUTE  &kp C_VOL_DN  &kp C_VOL_UP  &kp F20  &none         &none
+                // Esc      F1      F2      F3      F4      F5      F6      F7      F8      F9      F10      F11      F12      Home      End      Insert   Delete
+                   &kp ESC  &kp F1  &kp F2  &kp F3  &kp F4  &kp F5  &kp F6  &kp F7  &kp F8  &kp F9  &kp F10  &kp F11  &kp F12  &kp HOME  &kp END  &kp INS  &kp DEL
+                // `          1       2       3       4       5       6       7       8       9       0       -          =          Bksp
+                   &kp GRAVE  &kp N1  &kp N2  &kp N3  &kp N4  &kp N5  &kp N6  &kp N7  &kp N8  &kp N9  &kp N0  &kp MINUS  &kp EQUAL  &kp BSPC
+                // Tab      Q      W      E      R      T      Y      U      I      O      P      [         ]         Enter
+                   &kp TAB  &kp Q  &kp W  &kp E  &kp R  &kp T  &kp Y  &kp U  &kp I  &kp O  &kp P  &kp LBKT  &kp RBKT  &kp RET
+                // Caps      A      S      D      F      G      H      J      K      L      ;         '        # ISO, \ ANSI
+                   &kp CAPS  &kp A  &kp S  &kp D  &kp F  &kp G  &kp H  &kp J  &kp K  &kp L  &kp SEMI  &kp SQT  &kp BSLH
+                // LShift     \         Z      X      C      V      B      N      M      ,          .        /         RShift
+                   &kp LSHFT  &kp NUBS  &kp Z  &kp X  &kp C  &kp V  &kp B  &kp N  &kp M  &kp COMMA  &kp DOT  &kp FSLH  &kp RSHFT
+                // Fn      LCtrl      Win       LAlt      Space      AltGr     PrtSc      RCtrl      PgUp       Up      PgDn
+                   &mo FN  &kp LCTRL  &kp LGUI  &kp LALT  &kp SPACE  &kp RALT  &kp PSCRN  &kp RCTRL  &kp PG_UP  &kp UP  &kp PG_DN
+                // Left      Down      Right
+                   &kp LEFT  &kp DOWN  &kp RIGHT
+            >;
+        };
+
+        fn_layer {
+            display-name = "Fn";
+            bindings = <
+                // Mute    VolDn   VolUp   MicMute  ThinkVantage  Power
+                   &trans  &trans  &trans  &trans   &trans        &trans
+                // Esc     F1      F2      F3         F4           F5      F6      F7         F8            F9            F10         F11       F12         Home    End     Insert  Delete
+                   &trans  &trans  &trans  &kp LG(L)  &kp C_SLEEP  &tp_f5  &trans  &kp LG(P)  &kp C_BRI_DN  &kp C_BRI_UP  &kp C_PREV  &kp C_PP  &kp C_NEXT  &trans  &trans  &trans  &trans
+                // `       1       2       3       4       5       6       7       8       9       0       -       =       Bksp
+                   &trans  &trans  &trans  &trans  &trans  &trans  &trans  &trans  &trans  &trans  &trans  &trans  &trans  &trans
+                // Tab     Q       W       E       R       T       Y       U       I       O       P                [       ]       Enter
+                   &trans  &trans  &trans  &trans  &trans  &trans  &trans  &trans  &trans  &trans  &kp PAUSE_BREAK  &trans  &trans  &trans
+                // Caps    A       S              D       F       G       H       J       K         L       ;       '       # ISO, \ ANSI
+                   &trans  &trans  &kp LA(PSCRN)  &trans  &trans  &trans  &trans  &trans  &kp SLCK  &trans  &trans  &trans  &trans
+                // LShift  \       Z       X       C       V       B                    N       M       ,       .       /       RShift
+                   &trans  &trans  &trans  &trans  &trans  &trans  &kp LC(PAUSE_BREAK)  &trans  &trans  &trans  &trans  &trans  &trans
+                // Fn      LCtrl   Win     LAlt    Space         AltGr   PrtSc   RCtrl   PgUp    Up      PgDn
+                   &trans  &trans  &trans  &trans  &bl BL_CYCLE  &trans  &trans  &trans  &trans  &trans  &trans
+                // Left    Down    Right
+                   &trans  &trans  &trans
+            >;
+        };
+    };
+};

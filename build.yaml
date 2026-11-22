@@ -26,6 +26,16 @@ include:
     shield: rethink_t420
     snippet: rethink-usb-log
   - board: framework_wireless_tp_kb/nrf54lm20a/cpuapp/zmk
+    shield: rethink_t60
+  - board: framework_wireless_tp_kb/nrf54lm20a/cpuapp/zmk
+    shield: rethink_t60
+    snippet: rethink-usb-log
+  - board: framework_wireless_tp_kb/nrf54lm20a/cpuapp/zmk
+    shield: rethink_t430
+  - board: framework_wireless_tp_kb/nrf54lm20a/cpuapp/zmk
+    shield: rethink_t430
+    snippet: rethink-usb-log
+  - board: framework_wireless_tp_kb/nrf54lm20a/cpuapp/zmk
     shield: rethink_t480
   - board: framework_wireless_tp_kb/nrf54lm20a/cpuapp/zmk
     shield: rethink_t480

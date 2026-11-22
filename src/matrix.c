@@ -80,6 +80,7 @@ BUILD_ASSERT(!DIRECT || DT_INST_NODE_HAS_PROP(0, int_gpios), "direct-gpios needs
 
 #define GHOST_BLOCKING DT_INST_PROP(0, ghost_key_blocking)
 #define SETTLE_US DT_INST_PROP(0, settle_us)
+#define RECOVER_US DT_INST_PROP(0, recover_us)
 #define SCAN_PERIOD_MS DT_INST_PROP(0, debounce_scan_period_ms)
 
 static const struct gpio_dt_spec rows[] = {
@@ -157,6 +158,38 @@ static uint32_t read_rows(void) {
     }
 
     return active;
+}
+
+// Longest recover() so far, for the log
+static uint32_t recover_max_us;
+
+// A released column leaves the rows its pressed keys held low to the row
+// pull-ups, which also charge the column through those keys. Read before they
+// are back, the next column shows the same keys (on T60 keyboards Insert at
+// DRV9 also showed at DRV10). Waits until they read inactive, at most
+// RECOVER_US.
+static void recover(uint32_t held, size_t col) {
+    uint32_t start = k_cycle_get_32();
+    uint32_t still, us;
+
+    do {
+        still = read_rows() & held;
+        us = k_cyc_to_us_ceil32(k_cycle_get_32() - start);
+    } while (still && us < RECOVER_US);
+
+    if (still) {
+        static bool warned;
+
+        if (!warned) {
+            warned = true;
+            LOG_WRN("Rows 0x%02x still active %u us after column %u: shorted to GND? The next "
+                    "column may show their keys",
+                    still, us, col);
+        }
+    } else if (us > recover_max_us) {
+        recover_max_us = us;
+        LOG_INF("Rows 0x%02x released %u us after column %u (longest so far)", held, us, col);
+    }
 }
 
 // Unmapped columns stay released, so their keys can't wake the matrix
@@ -293,6 +326,9 @@ static void scan(void) {
         k_busy_wait(SETTLE_US);
         raw[c] = read_rows();
         gpio_pin_set_dt(&cols[c], 0);
+        if (raw[c]) {
+            recover(raw[c], c);
+        }
     }
 
 #if EXP_COLS

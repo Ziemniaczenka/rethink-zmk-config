@@ -5,7 +5,8 @@
  * Matrix scanner, for any keyboard the adapter takes: the adapter's whole
  * matrix (8x18 plus HOTKEY and PWRSWITCH), and keys that send nothing. The
  * log reports the row and column of each press, which scripts/matrix_scan.py
- * reads. No backlight (BUCK1 stays off from boot) and no status LEDs.
+ * reads. No backlight (BUCK1 stays off from boot) and no status LEDs, except
+ * that LEDMICMUTE is held low for T60-class keyboards.
  */
 
 #include "../rethink_common/rethink_cb.dtsi"
@@ -13,7 +14,10 @@
 #include "../rethink_common/rethink_adapter_matrix.dtsi"
 #include "../rethink_common/rethink_adapter_full_layout.dtsi"
 
-// Reported at boot only (FFC2 12-pin; the T430 has it on P1_5)
 &rethink_adapter {
+    // Reported at boot only (FFC2 12-pin; the T430 has it on P1_5)
     bl-detect-gpios = <&rethink_expander RETHINK_EXP_KBD_BL_DTCT GPIO_ACTIVE_LOW>;
+    // Fn's ground on T60-class keyboards (Mezzanine 36). Keyboards with a mic
+    // mute LED there (T420, T430, FFC2) show it lit.
+    gnd-gpios = <&rethink_expander RETHINK_EXP_LEDMICMUTE 0>;
 };

@@ -4,7 +4,9 @@
  */
 // Idle timers for what goes off when the keyboard is unused: the backlight
 // and the lock LEDs. One input callback and one USB listener serve them all.
+// Use is any input but the mode switch.
 
+#include <zephyr/device.h>
 #include <zephyr/input/input.h>
 #include <zephyr/kernel.h>
 #include <zephyr/spinlock.h>
@@ -76,7 +78,25 @@ static void note_use(bool all) {
     k_spin_unlock(&lock, key);
 }
 
-static void input_used(struct input_event *evt, void *user_data) { note_use(false); }
+#if DT_NODE_EXISTS(DT_NODELABEL(protocol_switch))
+#define SWITCH DT_NODELABEL(protocol_switch)
+
+// Framework's gpio-keys entry for the mode switch. Moving it isn't use: to
+// wired without USB it powers the board off, and the backlight shouldn't light
+// up for that.
+static bool mode_switch(const struct input_event *evt) {
+    return evt->dev == DEVICE_DT_GET(DT_PARENT(SWITCH)) &&
+           evt->code == DT_PROP(SWITCH, zephyr_code);
+}
+#else
+static bool mode_switch(const struct input_event *evt) { return false; }
+#endif
+
+static void input_used(struct input_event *evt, void *user_data) {
+    if (!mode_switch(evt)) {
+        note_use(false);
+    }
+}
 
 INPUT_CALLBACK_DEFINE(NULL, input_used, NULL);
 

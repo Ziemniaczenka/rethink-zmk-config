@@ -59,6 +59,7 @@ Maps a keyboard's matrix: which SENSE and DRV lines each key connects. Build it 
 
 - **Matrix:** the adapter's whole matrix, as in `rethink_hw_tester`. No key sends anything, so presses don't type into the host; the log shows `Row: r, col: c` for each.
 - **Nothing powered for the keyboard:** no backlight (BUCK1 stays off from boot), no status LEDs, TP_3V3 and the charge pump off. Of the `adapter` commands, use only `status`, `in`, `int` and `shorts` with a keyboard connected.
+- **LEDMICMUTE held low** (`gnd-gpios`): T60-class keyboards return Fn through Mezzanine 36, which their mainboard grounds, so Fn registers only with it low (`adapter shorts` with Fn held: HOTKEY shorted to LEDMICMUTE). On T420, T430 and FFC2 keyboards the mic mute LED there lights.
 - **Name:** "ReThink Scanner".
 
 Mapping a keyboard:
@@ -129,6 +130,39 @@ ThinkPad T420 keyboard on the Mezzanine connector (2x20 pins). Mapped with `reth
 - **Not on this keyboard:** backlight. KBDID0-2 (Mezzanine 25, 27, 29) meet the adapter's backlight PWM, GND and BL_5V, so keep JP3 open; P1.17 stays unused.
 - **TrackPoint** (Mezzanine 37-40): a mouse, see [Pointing stick](pointing-stick.md).
 - **Name:** "ReThink T420".
+
+## `rethink_t60`
+
+ThinkPad T60 keyboard on the Mezzanine connector (2x20 pins): the classic 7-row keyboard with narrow navigation keys, which the hardware docs also list for the T61, T400, R60, R61, R400, R500 and W500. Mapped with `rethink_scanner` on a US ANSI keyboard.
+
+- **As `rethink_t420`,** with the T60's changes: the physical layout `t60_layout`, 94 keys on ANSI. Delete, End and PgDn sit under Insert, Home and PgUp. Win has a position of its own (SENSE2 x DRV11). There is no mic mute button. The ISO keyboard's `#` left of Enter and `\` right of LShift are at their T420 positions, unscanned, so the layout holds 96.
+- **Keymap:** the T420's, Fn layer included. F6 has no Fn function here; F9 (eject) has no key code.
+- **Fn** returns through Mezzanine 36, which the T60's mainboard grounds and later keyboards use for the mic mute LED. The adapter drives it low (`gnd-gpios`), System OFF included.
+- **No LEDs** on the keyboard: Mezzanine 21, 23, 33 and 35 are unconnected. The expander's other LED pins rest on their pull-ups.
+- **Not on this keyboard:** backlight. Keep JP3 open, as on `rethink_t420`.
+- **TrackPoint** (Mezzanine 37-40): a mouse, as on `rethink_t420`. Its buttons are in the T60's palm rest, not on the keyboard, so click by pressing the stick (press-to-select, Alt+Fn+F8). Untested.
+- **Name:** "ReThink T60".
+
+## `rethink_t430`
+
+ThinkPad T430 keyboard on the Mezzanine connector (2x20 pins), with or without backlight. Mapped with `rethink_scanner` on a faulty Norwegian (ISO) keyboard (04Y0499): DRV4 open, so 6, 7, Y, U, H, J, N and M never registered, and DRV5 shorted to DRV8 (`adapter shorts`), so each key on one registered on both. Those keys are at their T420 positions. To check on a working keyboard.
+
+- **As `rethink_t420`,** with the T430's changes: the physical layout `t430_layout`, 91 positions. Home, Insert and Delete moved to the top row, PrtSc to where the T420 has Menu, PgUp and PgDn to where it has browser back and forward. ISO `#` left of Enter and ANSI `\` above Enter share one position (BSLH: `#` under a UK layout on Windows and Linux). No ScrLk, Pause or embedded keypad.
+- **Keymap:** Fn does what the keycaps show:
+
+  | Fn + | Sends |
+  | --- | --- |
+  | F3, F4, F7 | Lock (Win+L), sleep, display (Win+P) |
+  | F5 | TrackPoint on/off (the wireless key, no key code); with Ctrl, Alt, Shift as Fn+F8 on `rethink_t420` |
+  | F8, F9 | Brightness down, up |
+  | F10, F11, F12 | Previous, play/pause, next |
+  | K, P, B, S | ScrLk, Pause, Break, SysRq |
+  | Space | Backlight: low, high, off |
+
+- **Backlight:** as `rethink_t480`, at 10 % duty at full brightness. Mezzanine 21 is KBD_BL_DTCT on the T430 (it has no Caps Lock LED), on the expander's LEDCPSLOCK pin (`bl-detect-gpios`); 25 is the PWM; 29 is BL_5V through JP3. Close JP3 for a backlit T430 only: other Mezzanine keyboards may ground pin 29 (KBDID2). The interlock keeps the boost off unless pin 21 reads low. The scanned keyboard read high, and driven directly (`adapter vled on`, `boost on`, `pwm`, JP3 closed) it didn't light: it has no backlight, whatever its keycaps suggest. Untested on a backlit T430.
+- **Mute and mic mute LEDs** rest on their pull-ups.
+- **TrackPoint:** TP1 at 5 V, as on `rethink_t420`.
+- **Name:** "ReThink T430".
 
 ## `rethink_t480`
 

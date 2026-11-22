@@ -64,6 +64,15 @@ properties:
       holds the pin low (the pull-up drew about 35 µA through the E580's,
       System OFF included). FFC2 shields set it, backlight or not.
 
+  gnd-gpios:
+    type: phandle-array
+    description: |
+      Expander pins driven low as a ground, for keyboards that return a key
+      through a pin the mainboard grounds and other keyboards use for an
+      LED: Mezzanine 36 (LEDMICMUTE), Fn's ground on T60-class keyboards.
+      Output low without a pull, System OFF included: a held key draws
+      only the other pin's pull-up. Not also an LED.
+
   # Status LED sinks. A lit LED pulls the pin low; an unlit one rests on the
   # pull-up (open-drain emulation: only the direction register changes, one
   # 1-byte write). Pin flags are ignored.

@@ -1,0 +1,76 @@
+/*
+ * Copyright (c) 2026 Ziemniaczenka
+ * SPDX-License-Identifier: MIT
+ *
+ * ThinkPad T430 keyboard on the Mezzanine connector (2x20 pins), ISO or
+ * ANSI: the keyboard, the volume, mic mute and ThinkVantage buttons above
+ * it, Fn on HOTKEY and the power button on PWRSWITCH. Mapped with
+ * scripts/matrix_scan.py on a faulty Norwegian ISO keyboard (FRU 04Y0499):
+ * DRV4 open (6, 7, Y, U, H, J, N and M never registered) and DRV5 shorted to
+ * DRV8 (each key on one registered on both). Those keys sit at their T420
+ * positions (rethink_t420), as does every key both keyboards have, except
+ * the ones the T430 moved: Home, Insert and Delete in the top row, PrtSc
+ * where the T420 has Menu, PgUp and PgDn where it has browser back and
+ * forward, and # left of Enter, which shares RC(4,8) with the ANSI
+ * keyboard's \ above Enter. 91 positions; the comments name the keys by
+ * their UK ISO legends. To check on a working keyboard.
+ *
+ * Mezzanine 21 is KBD_BL_DTCT here (there is no Caps Lock LED), on the
+ * expander's LEDCPSLOCK pin; 25 is the backlight PWM; 29 is BL_5V through
+ * adapter JP3. Close JP3 for a backlit T430 only: on other Mezzanine
+ * keyboards pin 29 is KBDID2, which may be grounded. The interlock keeps the
+ * boost off unless pin 21 reads a backlit keyboard. The mute and mic mute
+ * LEDs rest on their pull-ups. The TrackPoint (Mezzanine 37-40) is TP1 at
+ * 5 V, a mouse, as on rethink_t420.
+ */
+
+#include <dt-bindings/zmk/matrix_transform.h>
+
+#include "../rethink_common/rethink_cb.dtsi"
+#include "../rethink_common/rethink_adapter.dtsi"
+#include "../rethink_common/rethink_adapter_matrix.dtsi"
+#include "../rethink_common/rethink_trackpoint.dtsi"
+#include "../rethink_common/rethink_backlight.dtsi"
+
+&rethink_adapter {
+    // A backlit keyboard grounds it; read, it then rests on a pull-down
+    bl-detect-gpios = <&rethink_expander RETHINK_EXP_LEDCPSLOCK GPIO_ACTIVE_LOW>;
+};
+
+/ {
+    chosen {
+        zmk,physical-layout = &t430_layout;
+    };
+
+    t430_layout: t430_layout {
+        compatible = "zmk,physical-layout";
+        display-name = "T430 ISO/ANSI";
+        transform = <&t430_transform>;
+    };
+
+    // Keys left to right, row by row; RC(r,c) = SENSEr x DRVc, row 8 = HOTKEY
+    // (0) and PWRSWITCH (1)
+    t430_transform: t430_transform {
+        compatible = "zmk,matrix-transform";
+        rows = <9>;
+        columns = <18>;
+        map = <
+            // Mute     VolDn     VolUp     MicMute   ThinkVantage  Power
+               RC(4,10) RC(3,10)  RC(2,10)  RC(6,10)  RC(5,10)      RC(8,1)
+            // Esc      F1       F2       F3       F4       F5       F6       F7       F8       F9       F10      F11       F12      Home      End       Insert    Delete
+               RC(5,0)  RC(0,1)  RC(0,2)  RC(3,2)  RC(5,2)  RC(5,8)  RC(5,5)  RC(3,6)  RC(0,6)  RC(0,8)  RC(1,8)  RC(1,10)  RC(1,9)  RC(0,10)  RC(1,12)  RC(1,11)  RC(0,11)
+            // `        1        2        3        4        5        6        7        8        9        0        -        =        Bksp
+               RC(0,0)  RC(1,0)  RC(1,1)  RC(1,2)  RC(1,3)  RC(0,3)  RC(0,4)  RC(1,4)  RC(1,5)  RC(1,6)  RC(1,7)  RC(0,7)  RC(0,5)  RC(3,8)
+            // Tab      Q        W        E        R        T        Y        U        I        O        P        [        ]        Enter
+               RC(3,0)  RC(2,0)  RC(2,1)  RC(2,2)  RC(2,3)  RC(3,3)  RC(3,4)  RC(2,4)  RC(2,5)  RC(2,6)  RC(2,7)  RC(3,7)  RC(3,5)  RC(6,8)
+            // Caps     A        S        D        F        G        H        J        K        L        ;        '        # ISO, \ ANSI
+               RC(3,1)  RC(4,0)  RC(4,1)  RC(4,2)  RC(4,3)  RC(5,3)  RC(5,4)  RC(4,4)  RC(4,5)  RC(4,6)  RC(4,7)  RC(5,7)  RC(4,8)
+            // LShift    \ ISO    Z        X        C        V        B        N        M        ,        .        /        RShift
+               RC(3,14)  RC(5,1)  RC(6,0)  RC(6,1)  RC(6,2)  RC(6,3)  RC(7,3)  RC(7,4)  RC(6,4)  RC(6,5)  RC(6,6)  RC(7,7)  RC(6,14)
+            // Fn       LCtrl     Win      LAlt      Space    AltGr     PrtSc     RCtrl     PgUp      Up        PgDn
+               RC(8,0)  RC(0,15)  RC(3,9)  RC(5,13)  RC(7,8)  RC(7,13)  RC(4,11)  RC(6,15)  RC(6,11)  RC(5,12)  RC(7,11)
+            // Left      Down      Right
+               RC(7,12)  RC(7,10)  RC(7,9)
+        >;
+    };
+};

@@ -12,8 +12,8 @@
 #include <zephyr/sys/atomic.h>
 #include <zephyr/sys/slist.h>
 
-// Goes idle after a time without input (keys, the stick, the buttons, the mode
-// switch) and wakes at the next input. One time on battery, another on USB
+// Goes idle after a time without input (keys, the stick, the buttons; not the
+// mode switch) and wakes at the next input. One time on battery, another on USB
 // power; 0 = never. USB plugged in or out counts as input. changed() runs on
 // the system work queue.
 struct rethink_idle_timer {
