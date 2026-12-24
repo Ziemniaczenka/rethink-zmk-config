@@ -8,3 +8,10 @@ description: |
 compatible: "rethink,behavior-cb-leds"
 
 include: one_param.yaml
+
+properties:
+  keypad-layer:
+    type: int
+    description: |
+      The keymap's embedded keypad layer (its index): the outer two white
+      LEDs show it going on and off.

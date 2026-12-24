@@ -324,12 +324,14 @@ FUNC_NORETURN void rethink_power_off(uint32_t wake) {
     }
 
     // Nothing may light an LED again from here on: the PWMs stop, then the
-    // pins are driven off
+    // pins are driven off. Configured here, since only that tells the GPIO
+    // driver which ones are active low: without it "off" lit the white LEDs
+    // all through System OFF.
     rethink_cb_leds_off();
     k_sched_lock();
 
     for (size_t i = 0; i < ARRAY_SIZE(leds); i++) {
-        gpio_pin_set_dt(&leds[i], 0);
+        gpio_pin_configure_dt(&leds[i], GPIO_OUTPUT_INACTIVE);
     }
 
     // A level interrupt arms the GPIO sense: the switch wakes the board when

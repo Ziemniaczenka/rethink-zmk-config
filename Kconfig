@@ -190,9 +190,10 @@ config RETHINK_CB_LEDS
 	select PWM
 	help
 	  One manager for the white LEDs (PWM20) and the RGB LED (PWM21),
-	  dimmed by PWM. By priority: error codes, low battery, charging
+	  dimmed by PWM. By priority: feedback to keys (pointing stick,
+	  backlight, keypad layer), error codes, low battery, charging
 	  (amber breathing, green when full), the battery level (on plugging
-	  in USB or &cbl CBL_BATTERY), connecting (the profile's LED breathing,
+	  in USB or &cbl CBL_BATTERY), connecting (the profile's LED pulsing,
 	  blinking while unpaired), the profile and blue after connecting.
 	  Replaces framework-cb's FRAMEWORK_CB_STATUS_LED, which the rethink
 	  shields default to n. See src/cb_leds.c.

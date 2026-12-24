@@ -38,6 +38,11 @@
     fn-layer = <FN>;
 };
 
+// The outer white LEDs show the embedded keypad going on and off
+&cbl {
+    keypad-layer = <NUM>;
+};
+
 / {
     behaviors {
         // Fn+F8: TrackPoint on/off; with Ctrl: recalibrate; with Alt:

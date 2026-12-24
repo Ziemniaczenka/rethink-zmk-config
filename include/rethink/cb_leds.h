@@ -30,11 +30,36 @@ enum rethink_error {
     RETHINK_ERR_CHARGER = 9,
 };
 
+// Feedback to a key, a second or less ("leds anim" in the shell shows them)
+enum rethink_anim {
+    RETHINK_ANIM_NONE,
+    // Until _ON (or _NONE); likewise _RECAL until _RECAL_OK or _FAILED
+    RETHINK_ANIM_STICK_START,
+    RETHINK_ANIM_STICK_ON,
+    RETHINK_ANIM_STICK_OFF,
+    RETHINK_ANIM_RECAL,
+    RETHINK_ANIM_RECAL_OK,
+    RETHINK_ANIM_RECAL_FAILED,
+    // The middle button scrolls, or is a plain one
+    RETHINK_ANIM_SCROLL,
+    RETHINK_ANIM_PLAIN_MIDDLE,
+    // Press-to-select
+    RETHINK_ANIM_TAP_ON,
+    RETHINK_ANIM_TAP_OFF,
+    // The embedded keypad's layer (keypad-layer on &cbl)
+    RETHINK_ANIM_KEYPAD_ON,
+    RETHINK_ANIM_KEYPAD_OFF,
+    RETHINK_ANIM_COUNT,
+};
+
 // The Control Board's LEDs (src/cb_leds.c, CONFIG_RETHINK_CB_LEDS)
 #if IS_ENABLED(CONFIG_RETHINK_CB_LEDS)
 // Error shown for a while (red, the number in binary on the white LEDs) or
 // cleared; from any thread, also before the LEDs are up
 void rethink_cb_leds_error(uint8_t code, bool on);
+void rethink_cb_leds_anim(enum rethink_anim anim);
+// A level (backlight) on the white LEDs as a bar, moving from one to another
+void rethink_cb_leds_bar(int from_pct, int to_pct);
 // The battery level on the white LEDs for a few seconds
 void rethink_cb_leds_show_battery(void);
 // Each battery reading in mV (-1 for none): the low-battery warning
@@ -43,6 +68,8 @@ void rethink_cb_leds_battery_mv(int mv);
 void rethink_cb_leds_off(void);
 #else
 static inline void rethink_cb_leds_error(uint8_t code, bool on) {}
+static inline void rethink_cb_leds_anim(enum rethink_anim anim) {}
+static inline void rethink_cb_leds_bar(int from_pct, int to_pct) {}
 static inline void rethink_cb_leds_show_battery(void) {}
 static inline void rethink_cb_leds_battery_mv(int mv) {}
 static inline void rethink_cb_leds_off(void) {}

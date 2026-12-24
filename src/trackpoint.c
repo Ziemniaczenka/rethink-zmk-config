@@ -1291,6 +1291,17 @@ static int rate_step(int step) {
     return -EINVAL;
 }
 
+// A setting switched by a key, shown on the LEDs
+static int toggle(enum rethink_tp_setting s, enum rethink_anim on, enum rethink_anim off) {
+    bool value = !setting(s);
+    int err = rethink_tp_setting_set(s, value);
+
+    if (!err) {
+        rethink_cb_leds_anim(value ? on : off);
+    }
+    return err;
+}
+
 int rethink_tp_request(uint32_t cmd) {
     switch (cmd) {
     case TP_TOG:
@@ -1301,12 +1312,10 @@ int rethink_tp_request(uint32_t cmd) {
     case TP_RATE_DN:
         return rate_step(-1);
     case TP_PTS_TOG:
-        return rethink_tp_setting_set(RETHINK_TP_PRESS_TO_SELECT,
-                                      !setting(RETHINK_TP_PRESS_TO_SELECT));
+        return toggle(RETHINK_TP_PRESS_TO_SELECT, RETHINK_ANIM_TAP_ON, RETHINK_ANIM_TAP_OFF);
     case TP_SCROLL_TOG:
 #if SCROLL
-        return rethink_tp_setting_set(RETHINK_TP_MIDDLE_SCROLL,
-                                      !setting(RETHINK_TP_MIDDLE_SCROLL));
+        return toggle(RETHINK_TP_MIDDLE_SCROLL, RETHINK_ANIM_SCROLL, RETHINK_ANIM_PLAIN_MIDDLE);
 #else
         return -ENOTSUP;
 #endif
@@ -1461,6 +1470,7 @@ static void carry_out(atomic_val_t req) {
     }
     if (req & BIT(TP_OFF)) {
         rethink_tp_power_off();
+        rethink_cb_leds_anim(RETHINK_ANIM_STICK_OFF);
         show_error(0);
         // Off by hand: no start when USB power comes
         atomic_set(&held, RETHINK_TP_HELD_NONE);
@@ -1468,11 +1478,23 @@ static void carry_out(atomic_val_t req) {
     // A wake-up only if no key switched the stick off in the meantime
     if ((req & BIT(TP_ON)) || ((req & BIT(REQ_WAKE)) && atomic_get(&idle_off))) {
         if (!pointing) {
-            rethink_tp_start();
+            // Shown for the key, not for a wake-up while typing
+            bool show = req & BIT(TP_ON);
+
+            if (show) {
+                rethink_cb_leds_anim(RETHINK_ANIM_STICK_START);
+            }
+            int err = rethink_tp_start();
+
+            if (show) {
+                rethink_cb_leds_anim(err ? RETHINK_ANIM_NONE : RETHINK_ANIM_STICK_ON);
+            }
         }
     }
-    if (req & BIT(TP_RECAL)) {
-        rethink_tp_recalibrate();
+    if ((req & BIT(TP_RECAL)) && pointing) {
+        rethink_cb_leds_anim(RETHINK_ANIM_RECAL);
+        rethink_cb_leds_anim(rethink_tp_recalibrate() ? RETHINK_ANIM_RECAL_FAILED
+                                                      : RETHINK_ANIM_RECAL_OK);
     }
 }
 

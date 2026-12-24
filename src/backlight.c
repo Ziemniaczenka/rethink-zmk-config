@@ -18,6 +18,7 @@
 #include <zephyr/sys/util.h>
 
 #include <rethink/backlight.h>
+#include <rethink/cb_leds.h>
 #include <rethink/idle_timer.h>
 
 #if IS_ENABLED(CONFIG_RETHINK_ADAPTER)
@@ -267,6 +268,8 @@ static int backlight_set_brightness(const struct device *dev, uint32_t led, uint
     }
 
     k_mutex_lock(&data->lock, K_FOREVER);
+    int from = data->ramp_to ? data->brightness : 0;
+
     data->brightness = MIN(value, 100);
     LOG_DBG("Brightness %d%%", data->brightness);
     // Warn again on the next attempt to switch on
@@ -274,6 +277,13 @@ static int backlight_set_brightness(const struct device *dev, uint32_t led, uint
         data->warned = false;
     }
     int err = apply(dev);
+    // A user's change on the Control Board's LEDs: not the start's (held) or
+    // the low-battery cut-off's, and nothing if the backlight stays locked
+    int to = data->ramp_to ? data->brightness : 0;
+
+    if (from != to && !data->held && !data->low_battery) {
+        rethink_cb_leds_bar(from, to);
+    }
     k_mutex_unlock(&data->lock);
 
     return err;

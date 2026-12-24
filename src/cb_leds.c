@@ -7,11 +7,16 @@
 // one (PWM21), dimmed by PWM. One manager decides what they show, layer by
 // layer; the highest active layer that uses a group (white or RGB) has it:
 //
+// 0. Feedback to a key (rethink_cb_leds_anim, _bar), a second or less: the
+//    two middle white LEDs for the pointing stick, the outer two for the
+//    embedded keypad, a bar for the backlight.
 // 1. Errors (rethink_cb_leds_error, numbers in rethink/cb_leds.h): red, the
 //    number in binary on the white LEDs (LED 1 = 1, 2 = 2, 3 = 4, 4 = 8), one
 //    number after the other, 1 s on and 1 s off. For
 //    CONFIG_RETHINK_CB_LEDS_ERROR_S after a new error and after plugging in
 //    USB, so a standing one (no stick, say) doesn't hide the rest for good.
+//    Those about the past (a crash, a reset loop) are forgotten once shown
+//    with USB in; the others go when their cause does.
 // 2. Low battery (on battery, under CONFIG_RETHINK_CB_LEDS_LOW_BATTERY_MV):
 //    a short red flash every 5 s.
 // 3. Charging (USB power): amber breathing while the nPM1300 charges, green
@@ -19,7 +24,7 @@
 // 4. Battery level (on plugging in USB, &cbl CBL_BATTERY, "leds battery"):
 //    one white LED per started quarter, the last one dimmed to the rest.
 // 5. Connecting (after start, a profile change, the switch to Bluetooth, or a
-//    key pressed while no host takes it): the profile's white LED breathes,
+//    key pressed while no host takes it): the profile's white LED pulses,
 //    or blinks fast while the profile is unpaired, until a host connects or
 //    CONFIG_RETHINK_CB_LEDS_CONNECTING_MS pass.
 // 6. Profile (after connecting, a profile change or start): the profile's
@@ -51,7 +56,9 @@
 #endif
 
 #include <zmk/event_manager.h>
+#include <zmk/events/layer_state_changed.h>
 #include <zmk/events/position_state_changed.h>
+#include <zmk/keymap.h>
 
 #if IS_ENABLED(CONFIG_ZMK_BLE)
 #include <zmk/ble.h>
@@ -81,7 +88,8 @@ LOG_MODULE_REGISTER(rethink_cb_leds, CONFIG_ZMK_LOG_LEVEL);
 #define POLL_MS 1000
 #define FADE_MS 300
 #define BATTERY_SHOW_MS 3000
-#define BREATHE_MS 1600
+// Quick, as a host is often back within a second
+#define PULSE_MS 600
 #define CHARGE_BREATHE_MS 3000
 #define PAIR_BLINK_MS 250
 #define LOW_FLASH_MS 100
@@ -129,6 +137,9 @@ static int64_t error_until;
 static int64_t error_start;
 // Errors 1-15 as bits
 static uint16_t errors;
+// Forgotten after the present showing
+#define PAST_ERRORS (BIT(RETHINK_ERR_CRASH) | BIT(RETHINK_ERR_RESET_LOOP))
+static bool forget_past;
 static bool low_battery;
 static int low_count;
 static bool was_connected;
@@ -138,13 +149,88 @@ static bool dead;
 static uint32_t last_pulse[N_LEDS];
 static bool pwm_ready;
 
-// The LEDs of one PWM
+// Feedback to keys: steps in which some LEDs go from one level to another
+struct step {
+    uint16_t ms;
+    uint8_t from;
+    uint8_t to;
+    uint8_t leds;
+};
+
+#define MIDDLE (BIT(LED_W2) | BIT(LED_W3))
+#define OUTER (BIT(LED_W1) | BIT(LED_W4))
+#define RISE_THEN_BLINK(leds)                                                                      \
+    {300, 0, 255, leds}, {100, 0, 0, leds}, {150, 255, 255, leds}, {250, 255, 0, leds}
+#define BLINK_THEN_DIM(leds) {120, 255, 255, leds}, {100, 0, 0, leds}, {600, 255, 0, leds}
+
+// The stick takes 0.3-0.9 s to start: rises meanwhile, blinks once it runs
+static const struct step stick_start[] = {{600, 0, 255, MIDDLE}};
+static const struct step stick_on[] = {
+    {100, 0, 0, MIDDLE}, {150, 255, 255, MIDDLE}, {100, 0, 0, MIDDLE}, {250, 255, 0, MIDDLE}};
+static const struct step stick_off[] = {BLINK_THEN_DIM(MIDDLE)};
+static const struct step recal[] = {{200, 0, 255, MIDDLE}, {200, 255, 0, MIDDLE}};
+static const struct step recal_ok[] = {{300, 255, 255, MIDDLE | BIT(LED_G)},
+                                       {200, 255, 0, MIDDLE | BIT(LED_G)}};
+static const struct step recal_failed[] = {
+    {150, 255, 255, BIT(LED_R)}, {100, 0, 0, BIT(LED_R)}, {150, 255, 255, BIT(LED_R)}};
+// 2 4 2 4: scrolling
+static const struct step scroll[] = {{150, 255, 255, BIT(LED_W2)},
+                                     {150, 255, 255, BIT(LED_W3)},
+                                     {150, 255, 255, BIT(LED_W2)},
+                                     {150, 255, 255, BIT(LED_W3)}};
+// 2 4, then both stay a moment: a plain button
+static const struct step plain[] = {{150, 255, 255, BIT(LED_W2)},
+                                    {150, 255, 255, BIT(LED_W3)},
+                                    {400, 255, 255, MIDDLE},
+                                    {200, 255, 0, MIDDLE}};
+// Taps: two for on, one for off
+static const struct step tap_on[] = {
+    {80, 255, 255, MIDDLE}, {120, 0, 0, MIDDLE}, {80, 255, 255, MIDDLE}};
+static const struct step tap_off[] = {{80, 255, 255, MIDDLE}};
+static const struct step keypad_on[] = {RISE_THEN_BLINK(OUTER)};
+static const struct step keypad_off[] = {BLINK_THEN_DIM(OUTER)};
+
+enum anim_end {
+    ANIM_ENDS,
+    // Stays at its end, or starts over, until the next one replaces it
+    ANIM_HOLDS,
+    ANIM_LOOPS,
+};
+
+#define ANIM(steps_, end_) {.steps = steps_, .count = ARRAY_SIZE(steps_), .end = end_}
+
 static const struct {
-    uint8_t first;
-    uint8_t last;
-} groups[] = {{LED_R, LED_B}, {LED_W1, LED_W4}};
-// Group just gone dark: its PWM is stopped once more on the next tick
-static bool settle[ARRAY_SIZE(groups)];
+    const struct step *steps;
+    uint8_t count;
+    uint8_t end;
+} anims[RETHINK_ANIM_COUNT] = {
+    [RETHINK_ANIM_STICK_START] = ANIM(stick_start, ANIM_HOLDS),
+    [RETHINK_ANIM_STICK_ON] = ANIM(stick_on, ANIM_ENDS),
+    [RETHINK_ANIM_STICK_OFF] = ANIM(stick_off, ANIM_ENDS),
+    [RETHINK_ANIM_RECAL] = ANIM(recal, ANIM_LOOPS),
+    [RETHINK_ANIM_RECAL_OK] = ANIM(recal_ok, ANIM_ENDS),
+    [RETHINK_ANIM_RECAL_FAILED] = ANIM(recal_failed, ANIM_ENDS),
+    [RETHINK_ANIM_SCROLL] = ANIM(scroll, ANIM_ENDS),
+    [RETHINK_ANIM_PLAIN_MIDDLE] = ANIM(plain, ANIM_ENDS),
+    [RETHINK_ANIM_TAP_ON] = ANIM(tap_on, ANIM_ENDS),
+    [RETHINK_ANIM_TAP_OFF] = ANIM(tap_off, ANIM_ENDS),
+    [RETHINK_ANIM_KEYPAD_ON] = ANIM(keypad_on, ANIM_ENDS),
+    [RETHINK_ANIM_KEYPAD_OFF] = ANIM(keypad_off, ANIM_ENDS),
+};
+
+// Longest ANIM_HOLDS or ANIM_LOOPS, should nothing replace it
+#define ANIM_MAX_MS 4000
+
+static enum rethink_anim anim;
+static int64_t anim_start;
+
+// The bar, in 1/255 LEDs: from the last level to the new one, then a moment
+#define BAR_MOVE_MS 250
+#define BAR_SHOW_MS 1000
+static int bar_from;
+static int bar_to;
+static int64_t bar_start;
+static bool bar_on;
 
 static const char *const error_names[] = {
     [RETHINK_ERR_NO_ADAPTER] = "adapter board not found",
@@ -267,6 +353,57 @@ static void check_charger(void) {
 #endif
 }
 
+// Clears anim once it is over
+static void layer_anim(struct frame *f, int64_t now) {
+    int count = anims[anim].count;
+    int end = anims[anim].end;
+    int t = now - anim_start;
+    int total = 0;
+    const struct step *s = anims[anim].steps;
+
+    for (int i = 0; i < count; i++) {
+        total += s[i].ms;
+    }
+    if (t >= (end == ANIM_ENDS ? total : ANIM_MAX_MS)) {
+        anim = RETHINK_ANIM_NONE;
+        return;
+    }
+    t = end == ANIM_LOOPS ? t % total : MIN(t, total);
+    while (count > 1 && t >= s->ms) {
+        t -= s->ms;
+        s++;
+        count--;
+    }
+    for (int i = 0; i < N_LEDS; i++) {
+        if (s->leds & BIT(i)) {
+            f->level[i] = s->from + (s->to - s->from) * MIN(t, s->ms) / s->ms;
+        }
+    }
+    f->white_used = true;
+    f->rgb_used = s->leds & (BIT(LED_R) | BIT(LED_G) | BIT(LED_B));
+    want(f, TICK_MS);
+}
+
+static void layer_bar(struct frame *f, int64_t now) {
+    int t = now - bar_start;
+    int left = BAR_MOVE_MS + BAR_SHOW_MS - t;
+
+    // Down to nothing: over once there
+    if (left <= 0 || (bar_to == 0 && t >= BAR_MOVE_MS)) {
+        bar_on = false;
+        return;
+    }
+    int at = bar_from + (bar_to - bar_from) * MIN(t, BAR_MOVE_MS) / BAR_MOVE_MS;
+
+    for (int i = 0; i < 4; i++) {
+        int level = CLAMP(at - 255 * i, 0, 255);
+
+        f->level[LED_W1 + i] = left < FADE_MS ? level * left / FADE_MS : level;
+    }
+    f->white_used = true;
+    want(f, TICK_MS);
+}
+
 static void layer_errors(struct frame *f, int64_t now) {
     int count = __builtin_popcount(errors);
     int t = now - error_start;
@@ -350,7 +487,7 @@ static void layer_connecting(struct frame *f, int64_t now) {
         want(f, PAIR_BLINK_MS - t % PAIR_BLINK_MS);
     } else {
         // Start bright, so it shows at once
-        white_profile(f, 255 - breathe(t, BREATHE_MS));
+        white_profile(f, 255 - breathe(t, PULSE_MS));
         want(f, TICK_MS);
     }
     want(f, connecting_until - now);
@@ -380,7 +517,17 @@ static void compose(struct frame *f, int64_t now) {
     if (usb_powered()) {
         check_charger();
     }
-    if (errors && now < error_until) {
+    if (forget_past && now >= error_until) {
+        forget_past = false;
+        errors &= ~PAST_ERRORS;
+    }
+    if (anim != RETHINK_ANIM_NONE) {
+        layer_anim(f, now);
+    } else if (bar_on) {
+        layer_bar(f, now);
+    }
+    // Not the red alone while a key's feedback has the white LEDs
+    if (errors && now < error_until && !f->white_used) {
         layer_errors(f, now);
     }
     if (!f->rgb_used && low_battery && !usb_powered()) {
@@ -422,36 +569,14 @@ static void set(int i, uint32_t p) {
     last_pulse[i] = p;
 }
 
-// The PWM driver restarts its sequence for each LED it changes and stops the
-// PWM with the last one that goes dark. Several LEDs going dark together put
-// that stop microseconds behind a start; should it get lost, they would stay
-// lit until the next change. So a dark group is stopped again a tick later.
-// True if a group waits for that.
-static bool apply(const struct frame *f) {
-    bool waiting = false;
+static void apply(const struct frame *f) {
+    for (int i = 0; i < N_LEDS; i++) {
+        uint32_t p = pulse(i, f->level[i]);
 
-    for (int g = 0; g < ARRAY_SIZE(groups); g++) {
-        bool changed = false;
-        bool dark = true;
-
-        for (int i = groups[g].first; i <= groups[g].last; i++) {
-            uint32_t p = pulse(i, f->level[i]);
-
-            if (p != last_pulse[i]) {
-                set(i, p);
-                changed = true;
-            }
-            dark = dark && p == 0;
+        if (p != last_pulse[i]) {
+            set(i, p);
         }
-        if (changed) {
-            settle[g] = dark;
-        } else if (settle[g]) {
-            settle[g] = false;
-            set(groups[g].first, 0);
-        }
-        waiting = waiting || settle[g];
     }
-    return waiting;
 }
 
 static void tick(struct k_work *work) {
@@ -466,9 +591,7 @@ static void tick(struct k_work *work) {
     compose(&f, now);
     k_mutex_unlock(&lock);
 
-    if (apply(&f)) {
-        want(&f, TICK_MS);
-    }
+    apply(&f);
     if (f.next > 0) {
         k_work_reschedule(&tick_work, K_MSEC(f.next));
     }
@@ -488,6 +611,30 @@ void rethink_cb_leds_show_battery(void) {
     k_mutex_lock(&lock, K_FOREVER);
 
     battery_until = k_uptime_get() + BATTERY_SHOW_MS;
+    k_mutex_unlock(&lock);
+    kick();
+}
+
+void rethink_cb_leds_anim(enum rethink_anim a) {
+    if (a >= RETHINK_ANIM_COUNT) {
+        return;
+    }
+    k_mutex_lock(&lock, K_FOREVER);
+    anim = a;
+    anim_start = k_uptime_get();
+    bar_on = false;
+    k_mutex_unlock(&lock);
+    kick();
+}
+
+void rethink_cb_leds_bar(int from_pct, int to_pct) {
+    k_mutex_lock(&lock, K_FOREVER);
+    // Whole LEDs; at least one for anything but 0
+    bar_from = from_pct ? 255 * MAX((from_pct * 4 + 50) / 100, 1) : 0;
+    bar_to = to_pct ? 255 * MAX((to_pct * 4 + 50) / 100, 1) : 0;
+    bar_start = k_uptime_get();
+    bar_on = true;
+    anim = RETHINK_ANIM_NONE;
     k_mutex_unlock(&lock);
     kick();
 }
@@ -537,12 +684,7 @@ void rethink_cb_leds_off(void) {
         for (int i = 0; i < N_LEDS; i++) {
             set(i, 0);
         }
-        // The PWMs stop at the end of a period, and must have before System
-        // OFF; twice, see apply()
-        k_msleep(1);
-        for (int g = 0; g < ARRAY_SIZE(groups); g++) {
-            set(groups[g].first, 0);
-        }
+        // The PWMs stop at the end of a period
         k_msleep(1);
     }
 }
@@ -581,11 +723,21 @@ static int cb_leds_listener(const zmk_event_t *eh) {
             // Standing errors once more
             error_start = now;
             error_until = now + ERROR_MS;
+            forget_past = errors & PAST_ERRORS;
             // Over USB the readings drop under the threshold no more
             low_battery = false;
             low_count = 0;
         }
         was_powered = powered;
+    }
+#endif
+
+#if DT_NODE_HAS_PROP(DT_NODELABEL(cbl), keypad_layer)
+    const struct zmk_layer_state_changed *lc = as_zmk_layer_state_changed(eh);
+
+    if (lc && lc->layer ==
+                  zmk_keymap_layer_index_to_id(DT_PROP(DT_NODELABEL(cbl), keypad_layer))) {
+        rethink_cb_leds_anim(lc->state ? RETHINK_ANIM_KEYPAD_ON : RETHINK_ANIM_KEYPAD_OFF);
     }
 #endif
 
@@ -607,6 +759,9 @@ static int cb_leds_listener(const zmk_event_t *eh) {
 ZMK_LISTENER(rethink_cb_leds, cb_leds_listener);
 ZMK_SUBSCRIPTION(rethink_cb_leds, zmk_position_state_changed);
 ZMK_SUBSCRIPTION(rethink_cb_leds, zmk_endpoint_changed);
+#if DT_NODE_HAS_PROP(DT_NODELABEL(cbl), keypad_layer)
+ZMK_SUBSCRIPTION(rethink_cb_leds, zmk_layer_state_changed);
+#endif
 #if IS_ENABLED(CONFIG_ZMK_BLE)
 ZMK_SUBSCRIPTION(rethink_cb_leds, zmk_ble_active_profile_changed);
 #endif
@@ -723,6 +878,22 @@ static int cmd_error(const struct shell *sh, size_t argc, char **argv) {
     return 0;
 }
 
+static int cmd_anim(const struct shell *sh, size_t argc, char **argv) {
+    int n = atoi(argv[1]);
+
+    if (n < 1 || n >= RETHINK_ANIM_COUNT) {
+        shell_error(sh, "1-%d", RETHINK_ANIM_COUNT - 1);
+        return -EINVAL;
+    }
+    rethink_cb_leds_anim(n);
+    return 0;
+}
+
+static int cmd_bar(const struct shell *sh, size_t argc, char **argv) {
+    rethink_cb_leds_bar(CLAMP(atoi(argv[1]), 0, 100), CLAMP(atoi(argv[2]), 0, 100));
+    return 0;
+}
+
 static int cmd_stat(const struct shell *sh, size_t argc, char **argv) {
     int64_t now = k_uptime_get();
     k_mutex_lock(&lock, K_FOREVER);
@@ -764,6 +935,11 @@ static int cmd_stat(const struct shell *sh, size_t argc, char **argv) {
 SHELL_STATIC_SUBCMD_SET_CREATE(
     leds_cmds, SHELL_CMD(stat, NULL, "What the LEDs show and why", cmd_stat),
     SHELL_CMD(battery, NULL, "Show the battery level on the white LEDs", cmd_battery),
+    SHELL_CMD_ARG(anim, NULL,
+                  "<n>: 1 stick starting, 2 on, 3 off, 4 recalibrating, 5 done, 6 failed, "
+                  "7 scroll, 8 plain middle, 9 press-to-select on, 10 off, 11 keypad on, 12 off",
+                  cmd_anim, 2, 0),
+    SHELL_CMD_ARG(bar, NULL, "<from %> <to %>: the backlight's bar", cmd_bar, 3, 0),
     SHELL_CMD_ARG(error, NULL, "<1-15> [0|1]: set or clear an error code", cmd_error, 2, 1),
     SHELL_SUBCMD_SET_END);
 

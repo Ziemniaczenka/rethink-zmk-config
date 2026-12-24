@@ -163,6 +163,8 @@ static uint32_t read_rows(void) {
 
 // Longest recover() so far, for the log
 static uint32_t recover_max_us;
+// A row stayed low, shown on the LEDs until one is released in time
+static bool row_held;
 
 // A released column leaves the rows its pressed keys held low to the row
 // pull-ups, which also charge the column through those keys. Read before they
@@ -181,14 +183,23 @@ static void recover(uint32_t held, size_t col) {
     if (still) {
         static bool warned;
 
+        if (!row_held) {
+            row_held = true;
+            rethink_cb_leds_error(RETHINK_ERR_MATRIX_ROW, true);
+        }
         if (!warned) {
             warned = true;
             LOG_WRN("Rows 0x%02x still active %u us after column %u: shorted to GND? The next "
                     "column may show their keys",
                     still, us, col);
-            rethink_cb_leds_error(RETHINK_ERR_MATRIX_ROW, true);
         }
-    } else if (us > recover_max_us) {
+        return;
+    }
+    if (row_held) {
+        row_held = false;
+        rethink_cb_leds_error(RETHINK_ERR_MATRIX_ROW, false);
+    }
+    if (us > recover_max_us) {
         recover_max_us = us;
         LOG_INF("Rows 0x%02x released %u us after column %u (longest so far)", held, us, col);
     }

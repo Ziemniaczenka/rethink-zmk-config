@@ -22,7 +22,22 @@ The RGB LED blinks red and the four white LEDs show the error's number in binary
 | 3 | 1, 2 | Pointing stick doesn't answer: cable, supply jumpers, or no stick | When it starts: Fn+F8 tries again |
 | 4 | 3 | Pointing stick failed its self-test | As 3 |
 | 5 | 1, 3 | Pointing stick left off: its last switch-on reset the board (weak battery) | With USB power, or Fn+F8 |
-| 6 | 2, 3 | A matrix row stays low after its column is released: shorted | At the next boot |
-| 7 | 1, 2, 3 | Restarted after a crash or a hang (`ble log` has the record) | At the next boot |
-| 8 | 4 | The keyboard had switched itself off after resets in a row on battery | At the next boot |
+| 6 | 2, 3 | A matrix row stays low after its column is released: shorted | When a pressed key's row comes back up |
+| 7 | 1, 2, 3 | Restarted after a crash or a hang (`ble log` has the record) | Once shown with USB in, or at the next boot |
+| 8 | 4 | The keyboard had switched itself off after resets in a row on battery | Once shown with USB in, or at the next boot |
 | 9 | 1, 4 | Charger error (the nPM1300's error register, `leds stat`) | When the charger clears it |
+
+## Feedback to keys
+
+On the white LEDs, a second or less: the two middle ones for the pointing stick, the outer two for the embedded keypad. `leds anim <n>` and `leds bar <from> <to>` show them from the shell.
+
+| Key | LEDs |
+| --- | --- |
+| Stick on | Middle two rise while it starts, then blink; an error number if it doesn't start |
+| Stick off | Middle two blink, then dim |
+| Recalibrate | Middle two pulse, then green with them; two red blinks if it failed |
+| Middle button scrolls | 2, 3, 2, 3 in turn |
+| Middle button plain | 2, 3, then both for a moment |
+| Press-to-select | Middle two flash: twice for on, once for off |
+| Backlight | A bar moves from the old level to the new one; nothing if the backlight is locked |
+| Embedded keypad on / off | Outer two rise, then blink / blink, then dim |
