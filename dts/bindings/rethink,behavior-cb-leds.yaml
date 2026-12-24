@@ -1,0 +1,10 @@
+# Copyright (c) 2026 Ziemniaczenka
+# SPDX-License-Identifier: MIT
+
+description: |
+  The Control Board's LEDs from a key: &cbl CBL_BATTERY shows the battery
+  level on the white LEDs for 3 s (dt-bindings/rethink/cb_leds.h).
+
+compatible: "rethink,behavior-cb-leds"
+
+include: one_param.yaml

@@ -47,3 +47,11 @@ properties:
       specification times its power-on reset at 600 ms +-20 %, but the
       T420 stick only needs its supply up: after 20 ms it answered its
       self-test 255 ms after the reset, as after 600 ms.
+
+  fn-layer:
+    type: int
+    description: |
+      The keymap's Fn layer (its index). While it is active, the middle
+      button does the opposite of the middle_scroll setting: a plain middle
+      button (drag) when it scrolls, scrolling when it doesn't. Without it,
+      the setting alone decides.

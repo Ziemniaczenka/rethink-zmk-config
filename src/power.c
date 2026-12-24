@@ -72,6 +72,7 @@
 #include <zmk/events/usb_conn_state_changed.h>
 #include <zmk/usb.h>
 
+#include <rethink/cb_leds.h>
 #include <rethink/power.h>
 
 #if IS_ENABLED(CONFIG_RETHINK_PMIC)
@@ -321,7 +322,9 @@ FUNC_NORETURN void rethink_power_off(uint32_t wake) {
         DT_FOREACH_STATUS_OKAY(rethink_matrix, SUSPEND_MATRIX)
     }
 
-    // Nothing may light an LED again from here on
+    // Nothing may light an LED again from here on: the PWMs stop, then the
+    // pins are driven off
+    rethink_cb_leds_off();
     k_sched_lock();
 
     for (size_t i = 0; i < ARRAY_SIZE(leds); i++) {
@@ -413,6 +416,7 @@ static void battery_check(struct k_work *work) {
         return;
     }
     atomic_set(&battery_mv, mv < 0 ? -1 : mv);
+    rethink_cb_leds_battery_mv(mv < 0 ? -1 : mv);
     if (mv < 0) {
         k_work_schedule(&battery_work,
                         k_uptime_get() < FIRST_READING_MS ? K_SECONDS(1) : CHECK_PERIOD);

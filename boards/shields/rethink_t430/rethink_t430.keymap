@@ -34,6 +34,11 @@
 
 #define FN 1
 
+// Fn + middle button: drag where it scrolls, scroll where it drags
+&trackpoint {
+    fn-layer = <FN>;
+};
+
 / {
     behaviors {
         // Fn+F5: TrackPoint on/off; with Ctrl: recalibrate; with Alt:

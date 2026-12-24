@@ -26,7 +26,8 @@
 // sideways when that is clearly stronger; in sixteenths of a step with smooth
 // scrolling); the middle button clicks only if let go without movement. A
 // setting turns this off, for programs that use the middle button held
-// themselves; it is read each time the middle button goes down.
+// themselves; it is read each time the middle button goes down. With Fn
+// held (the fn-layer property) the button does the opposite of the setting.
 //
 // The stick calibrates itself: its zero point is set at the self-test, and
 // again whenever the force stays constant for 0.53 s (hands off: drift
@@ -66,6 +67,7 @@
 #include <zephyr/sys/atomic.h>
 
 #include <zmk/event_manager.h>
+#include <zmk/keymap.h>
 #include <zmk/events/position_state_changed.h>
 
 #if IS_ENABLED(CONFIG_ZMK_USB)
@@ -672,6 +674,19 @@ static void scroll_by(struct events *e, int dx, int dy) {
         }
     }
 }
+// Whether the middle button going down starts scrolling: the setting, the
+// other way round while the keymap's Fn layer is active
+static bool middle_scrolls(void) {
+    bool on = setting(RETHINK_TP_MIDDLE_SCROLL) != 0;
+
+#if DT_INST_NODE_HAS_PROP(0, fn_layer)
+    if (zmk_keymap_layer_active(zmk_keymap_layer_index_to_id(DT_INST_PROP(0, fn_layer)))) {
+        on = !on;
+    }
+#endif
+    return on;
+}
+
 #endif
 
 static void report(const uint8_t p[3]) {
@@ -690,7 +705,7 @@ static void report(const uint8_t p[3]) {
     // Scrolling or a plain middle button, as set when the button went down,
     // so a switch while it is held changes nothing until it comes up
     if ((pressed & PKT_MIDDLE) && !scroll.held && !(buttons & PKT_MIDDLE) &&
-        setting(RETHINK_TP_MIDDLE_SCROLL)) {
+        middle_scrolls()) {
         scroll.held = true;
         scroll.moved = scroll.wheel = scroll.hwheel = 0;
     }

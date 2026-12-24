@@ -181,38 +181,51 @@ config RETHINK_PAIRING_BUTTON_TAP_WINDOW_MS
 	  The only multi-tap is the triple tap of RETHINK_BACKLIGHT_TAP_UNLOCK;
 	  without it a tap acts at once.
 
-config RETHINK_PROFILE_LEDS
-	bool "Show the active Bluetooth profile on the white LEDs"
+config RETHINK_CB_LEDS
+	bool "Control Board LEDs: profile, connecting, charging, battery, errors"
 	default y
-	depends on ZMK_BLE
-	depends on $(dt_nodelabel_enabled,led_w1)
-	help
-	  Lights white LED 1-4 for the active profile after boot and on every
-	  profile change, blinking while the profile is unpaired. Drives the
-	  pins as GPIOs, so PWM20 must stay unused (CONFIG_PWM not enabled).
-
-config RETHINK_PROFILE_LEDS_TIMEOUT_MS
-	int "Time the profile LED stays on (ms)"
-	default 3000
-	depends on RETHINK_PROFILE_LEDS
-
-config RETHINK_CONNECTED_LED
-	bool "Light the blue LED for a while after connecting"
-	default y
-	depends on ZMK_BLE || ZMK_USB
-	depends on $(dt_nodelabel_enabled,led_b)
+	depends on $(dt_nodelabel_enabled,pwm_led_w1)
+	depends on $(dt_nodelabel_enabled,pwm_led_r)
 	depends on !FRAMEWORK_CB_STATUS_LED
+	select PWM
 	help
-	  Lights the blue LED when a host connects over USB or on the active
-	  Bluetooth profile, and on switching to a profile that is connected.
-	  It goes off after RETHINK_CONNECTED_LED_TIMEOUT_MS or on
-	  disconnecting. Replaces framework-cb's FRAMEWORK_CB_STATUS_LED (on
-	  while connected), which the rethink shields default to n.
+	  One manager for the white LEDs (PWM20) and the RGB LED (PWM21),
+	  dimmed by PWM. By priority: error codes, low battery, charging
+	  (amber breathing, green when full), the battery level (on plugging
+	  in USB or &cbl CBL_BATTERY), connecting (the profile's LED breathing,
+	  blinking while unpaired), the profile and blue after connecting.
+	  Replaces framework-cb's FRAMEWORK_CB_STATUS_LED, which the rethink
+	  shields default to n. See src/cb_leds.c.
 
-config RETHINK_CONNECTED_LED_TIMEOUT_MS
-	int "Time the blue LED stays on (ms)"
+if RETHINK_CB_LEDS
+
+config RETHINK_CB_LEDS_WHITE_BRIGHTNESS
+	int "White LEDs' brightness (% duty at full)"
+	default 30
+	range 1 100
+
+config RETHINK_CB_LEDS_RGB_BRIGHTNESS
+	int "RGB LED's brightness (% duty at full)"
+	default 50
+	range 1 100
+
+config RETHINK_CB_LEDS_PROFILE_MS
+	int "Time the profile (and blue, when connected) shows (ms)"
 	default 3000
-	depends on RETHINK_CONNECTED_LED
+
+config RETHINK_CB_LEDS_CONNECTING_MS
+	int "Longest connecting animation (ms)"
+	default 10000
+
+config RETHINK_CB_LEDS_LOW_BATTERY_MV
+	int "Red flash every 5 s on battery under this (mV, 0: never)"
+	default 3500
+	help
+	  Three readings in a row (10 s apart) under it switch the warning on,
+	  three 100 mV over it or USB power switch it off. The keyboard powers
+	  off at RETHINK_LOW_BATTERY_OFF_MV.
+
+endif
 
 RETHINK_DT_CHOSEN_BATTERY := zmk,battery
 

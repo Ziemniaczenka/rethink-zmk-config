@@ -5,8 +5,8 @@
 # every folder under boards/shields, so this one needs no shield of its own,
 # and reads them before the modules' Kconfig files, so these defaults win.
 
-# framework-cb keeps the blue LED on while connected; RETHINK_CONNECTED_LED
-# lights it for a few seconds after connecting instead
+# framework-cb keeps the blue LED on while connected; RETHINK_CB_LEDS
+# (src/cb_leds.c) drives all the Control Board LEDs instead
 config FRAMEWORK_CB_STATUS_LED
     default n
 

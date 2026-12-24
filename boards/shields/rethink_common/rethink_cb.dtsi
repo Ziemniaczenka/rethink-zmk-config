@@ -33,23 +33,16 @@
     /delete-property/ regulator-init-microvolt;
 };
 
-// White LEDs (src/profile_leds.c) and the RGB LED (framework-cb's
-// status_led.c) are driven as GPIOs. With CONFIG_PWM enabled, PWM20/21 would
-// take over their pins.
-&pwm20 {
-    status = "disabled";
-};
-
-&pairing_leds {
-    status = "disabled";
-};
-
-&pwm21 {
-    status = "disabled";
-};
-
-&rgb_pwmleds {
-    status = "disabled";
+// White LEDs (PWM20) and the RGB LED (PWM21): src/cb_leds.c. Its &cbl
+// behavior shows the battery level from a key.
+/ {
+    behaviors {
+        cbl: cb_leds {
+            compatible = "rethink,behavior-cb-leds";
+            #binding-cells = <1>;
+            display-name = "Status LEDs";
+        };
+    };
 };
 
 // Framework's backlight PWM on P3.11. On ReThink, P3.11 switches VLED_BL to
