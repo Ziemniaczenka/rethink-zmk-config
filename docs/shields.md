@@ -10,7 +10,7 @@ Tests a bare Control Board; no adapter needed.
 - **Pairing button** (P3.10, outside the matrix): tap for the next Bluetooth profile (at once; on `rethink_hw_tester` 0.4 s after the tap, to tell it apart from the triple tap that unlocks the backlight there); hold for 3 s, then release, to clear the active profile. Both are ignored while the mode switch is on wired. Hold for 10 s to reboot into MCUboot recovery (keep holding until the green LED lights); holding it while plugging in USB also enters recovery.
 - **USB/Bluetooth switch** (P3.05, outside the matrix): Bluetooth sends over Bluetooth, falling back to USB when no host is connected. Wired turns Bluetooth off and sends over USB.
 - **White LEDs 1-4:** the active Bluetooth profile's LED pulses (1.6 s) while the keyboard waits for its host (after a start, a profile change, the switch to Bluetooth, or a key pressed with no host), or blinks fast while the profile is unpaired, for at most 10 s; then it stays on for 3 s once connected. The battery level for 3 s, one LED per started quarter, after plugging in USB or with ThinkVantage (Fn+C on keyboards without it). Short feedback to keys: see [Feedback to keys](diagnostics.md#feedback-to-keys).
-- **RGB LED:** blue for 3 s when a host connects. Amber breathing while charging, green when full. On battery below 3.5 V a red flash every 5 s. Red with a number on the white LEDs: an [error](diagnostics.md#errors-on-the-leds).
+- **RGB LED:** blue for 3 s when a host connects. Amber breathing while charging, slow green breathing when full (solid green is the bootloader's recovery). On battery below 3.5 V a red flash every 5 s. Red with a number on the white LEDs: an [error](diagnostics.md#errors-on-the-leds).
 - **Power off:** in wired mode without USB, on a low battery and when unused; see [Power off](power.md#power-off).
 - **P3.11** (Framework's backlight PWM): disabled. On ReThink it enables the adapter's backlight boost converter.
 - **Name:** shows up as "ReThink Tester" over USB and Bluetooth.
@@ -114,7 +114,7 @@ ThinkPad T420 keyboard on the Mezzanine connector (2x20 pins). Mapped with `reth
 
 - **Everything from `rethink_bare_tester` except its matrix**, as `rethink_l420`.
 - **Matrix:** the physical layout `t420_layout`: the keyboard, the buttons above it, Fn on HOTKEY and the power button on PWRSWITCH; 96 keys on ISO, 95 on ANSI. The two differ in three positions: ANSI has `\` above Enter (BSLH), ISO has `#` left of Enter and `\` right of LShift (NUHS, NUBS); Enter is the same. The layout holds all 97, so one firmware runs either keyboard.
-- **Buttons above the keyboard:** mute, volume down, volume up, mic mute (sends F20, which Linux treats as mic mute). ThinkVantage and power send nothing. The keys left and right of Up are browser back and forward.
+- **Buttons above the keyboard:** mute, volume down, volume up, mic mute (sends F20, which Linux treats as mic mute). ThinkVantage shows the battery level on the white LEDs, Fn+ThinkVantage unlocks [ZMK Studio](studio.md); power sends nothing. The keys left and right of Up are browser back and forward.
 - **Keymap:** standard key codes by position, as `rethink_l420`. Fn does what the keycaps show:
 
   | Fn + | Sends |
@@ -180,11 +180,19 @@ ThinkPad T480 keyboard on FFC2: the 36-pin matrix cable and the 12-pin cable (Tr
   | 4, K, P, B, S | Sleep, ScrLk, Pause, Break, SysRq |
   | PrtSc | Snipping tool (Win+Shift+S) |
 
-  Fn lock (Fn+Esc), Bluetooth (F10), keyboard settings (F11) and the star key (F12) are left out for now; Fn+Space is the backlight (below).
+  Fn lock (Fn+Esc), Bluetooth (F10) and keyboard settings (F11) are left out for now. Fn+C shows the battery level on the white LEDs, Fn+F12 (the star) unlocks [ZMK Studio](studio.md), Fn+Space is the backlight (below).
 - **Caps Lock LED** follows the host, off after 3 minutes unused on battery as on `rethink_t420`. The Fn lock, mute and mic mute LEDs rest on their pull-ups.
 - **Backlight:** on the 12-pin cable (BL_5V from the adapter's boost, PWM on P1.17), Fn+Space cycles low, high, off (51 % and 100 % of `CONFIG_RETHINK_BACKLIGHT_MAX_DUTY`, 10 %). On battery, off after 30 s without a key, the stick or a button, on again at the next one (`CONFIG_RETHINK_BACKLIGHT_IDLE_OFF_S`); on USB power it stays on (`CONFIG_RETHINK_BACKLIGHT_USB_IDLE_OFF_S`, 0). Changes ramp over 250 ms (`CONFIG_RETHINK_BACKLIGHT_RAMP_MS`), the power-off included. On battery under 3.4 V (three readings 10 s apart) it goes off and can't be switched on until USB power or 3.5 V; even then it stays off until switched on (`CONFIG_RETHINK_BACKLIGHT_LOW_BATTERY_OFF_MV`). So the keyboard runs longer before its own cut-off at 3.3 V. Off at each start; `CONFIG_RETHINK_BACKLIGHT_RESTORE=y` brings back the last step instead (ZMK saves it a minute after a change). Unlocked only when the keyboard grounds KBD_BL_DTCT (`bl-detect-gpios`), which then rests on a pull-down; on its pull-up it drew about 35 µA on the E580, System OFF included. Untested on a backlit T480 keyboard. In the shell, `backlight` shows the brightness, duty cycle, PWM frequency and interlock; `backlight khz <1-100>` and `backlight max <1-50>` change the PWM frequency and the duty cycle at full brightness until reboot.
 - **TrackPoint:** TP2 on the 12-pin cable, at 3.3 V (adapter JP7, JP8, JP9 at 1-2, `CONFIG_RETHINK_TP2_SUPPLY_3V3`), a mouse; its buttons come over the matrix cable (pins 33-35) to the adapter and on to the stick. This generation's sticks (T480, E580) have no press-to-select, so Alt+Fn+F8 isn't bound to it. See [Pointing stick](pointing-stick.md).
 - **Name:** "ReThink T480".
+
+## `rethink_e480`
+
+ThinkPad E480 keyboard on FFC2: the 40-pin matrix cable and the 12-pin cable. The same keys in the same places as the T480's, so it is `rethink_t480` under another name.
+
+- **Matrix:** the T480's, **not scanned on an E480 yet**. The E580, its sibling with a numpad and the same 40-pin cable, has the same main block. Check every key with `scripts/matrix_view.py`.
+- **Backlight:** at 10 % duty at full brightness until measured, as `rethink_t480`.
+- **Name:** "ReThink E480".
 
 ## `rethink_e580`
 

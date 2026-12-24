@@ -1,0 +1,8 @@
+/*
+ * Copyright (c) 2026 Ziemniaczenka
+ * SPDX-License-Identifier: MIT
+ *
+ * ThinkPad E480: the same keycaps as the T480, so its keymap.
+ */
+
+#include "../rethink_t480/rethink_t480.keymap"

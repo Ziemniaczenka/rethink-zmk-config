@@ -45,3 +45,8 @@ include:
   - board: framework_wireless_tp_kb/nrf54lm20a/cpuapp/zmk
     shield: rethink_e580
     snippet: rethink-usb-log
+  - board: framework_wireless_tp_kb/nrf54lm20a/cpuapp/zmk
+    shield: rethink_e480
+  - board: framework_wireless_tp_kb/nrf54lm20a/cpuapp/zmk
+    shield: rethink_e480
+    snippet: rethink-usb-log

@@ -1,0 +1,16 @@
+/*
+ * Copyright (c) 2026 Ziemniaczenka
+ * SPDX-License-Identifier: MIT
+ *
+ * ThinkPad E480 keyboard on FFC2: the 40-pin matrix cable and the 12-pin
+ * cable (TrackPoint, backlight), US ANSI or ISO. The same keys in the same
+ * places as the T480's (rethink_t480), and the matrix taken from it: the
+ * E580, its sibling with a numpad and the same 40-pin cable, has the T480's
+ * main block. Not scanned yet: check every key with scripts/matrix_view.py.
+ */
+
+#include "../rethink_t480/rethink_t480.overlay"
+
+&rethink_t480_layout {
+    display-name = "E480 ANSI/ISO";
+};

@@ -20,6 +20,7 @@
  * a mouse; its three buttons under the space bar are wired to the stick.
  */
 
+#include <physical_layouts.dtsi>
 #include <dt-bindings/zmk/matrix_transform.h>
 
 #include "../rethink_common/rethink_cb.dtsi"
@@ -40,6 +41,107 @@
         compatible = "zmk,physical-layout";
         display-name = "T420 ISO/ANSI";
         transform = <&t420_transform>;
+        // Key sizes and places for ZMK Studio, in 1/100 of a key. ISO and ANSI at
+        // once: the ISO keyboard's \ and # take a part of the ANSI LShift and Enter.
+        keys //                     w   h    x    y  rot rx ry
+            = <&key_physical_attrs  87 130    0    0 0 0 0> // Esc
+            , <&key_physical_attrs  60  60  140    2 0 0 0> // Mute
+            , <&key_physical_attrs  60  60  214    2 0 0 0> // VolDn
+            , <&key_physical_attrs  60  60  276    2 0 0 0> // VolUp
+            , <&key_physical_attrs  60  60  364    2 0 0 0> // MicMute
+            , <&key_physical_attrs  80  60  430    2 0 0 0> // ThinkVantage
+            , <&key_physical_attrs  60  60  734    2 0 0 0> // Power
+            , <&key_physical_attrs  87  65  859    0 0 0 0> // PrtSc
+            , <&key_physical_attrs  87  65  946    0 0 0 0> // ScrLk
+            , <&key_physical_attrs  87  65 1033    0 0 0 0> // Pause
+            , <&key_physical_attrs  87  65 1120    0 0 0 0> // Insert
+            , <&key_physical_attrs  87 130 1239    0 0 0 0> // Delete
+            , <&key_physical_attrs  87  65 1326    0 0 0 0> // Home
+            , <&key_physical_attrs  87  65 1413    0 0 0 0> // PgUp
+            , <&key_physical_attrs  87  65  112   65 0 0 0> // F1
+            , <&key_physical_attrs  87  65  199   65 0 0 0> // F2
+            , <&key_physical_attrs  87  65  286   65 0 0 0> // F3
+            , <&key_physical_attrs  87  65  373   65 0 0 0> // F4
+            , <&key_physical_attrs  87  65  485   65 0 0 0> // F5
+            , <&key_physical_attrs  87  65  572   65 0 0 0> // F6
+            , <&key_physical_attrs  87  65  659   65 0 0 0> // F7
+            , <&key_physical_attrs  87  65  746   65 0 0 0> // F8
+            , <&key_physical_attrs  87  65  859   65 0 0 0> // F9
+            , <&key_physical_attrs  87  65  946   65 0 0 0> // F10
+            , <&key_physical_attrs  87  65 1033   65 0 0 0> // F11
+            , <&key_physical_attrs  87  65 1120   65 0 0 0> // F12
+            , <&key_physical_attrs  87  65 1326   65 0 0 0> // End
+            , <&key_physical_attrs  87  65 1413   65 0 0 0> // PgDn
+            , <&key_physical_attrs 100 100    0  137 0 0 0> // `
+            , <&key_physical_attrs 100 100  100  137 0 0 0> // 1
+            , <&key_physical_attrs 100 100  200  137 0 0 0> // 2
+            , <&key_physical_attrs 100 100  300  137 0 0 0> // 3
+            , <&key_physical_attrs 100 100  400  137 0 0 0> // 4
+            , <&key_physical_attrs 100 100  500  137 0 0 0> // 5
+            , <&key_physical_attrs 100 100  600  137 0 0 0> // 6
+            , <&key_physical_attrs 100 100  700  137 0 0 0> // 7
+            , <&key_physical_attrs 100 100  800  137 0 0 0> // 8
+            , <&key_physical_attrs 100 100  900  137 0 0 0> // 9
+            , <&key_physical_attrs 100 100 1000  137 0 0 0> // 0
+            , <&key_physical_attrs 100 100 1100  137 0 0 0> // -
+            , <&key_physical_attrs 100 100 1200  137 0 0 0> // =
+            , <&key_physical_attrs 200 100 1300  137 0 0 0> // Bksp
+            , <&key_physical_attrs 150 100    0  237 0 0 0> // Tab
+            , <&key_physical_attrs 100 100  150  237 0 0 0> // Q
+            , <&key_physical_attrs 100 100  250  237 0 0 0> // W
+            , <&key_physical_attrs 100 100  350  237 0 0 0> // E
+            , <&key_physical_attrs 100 100  450  237 0 0 0> // R
+            , <&key_physical_attrs 100 100  550  237 0 0 0> // T
+            , <&key_physical_attrs 100 100  650  237 0 0 0> // Y
+            , <&key_physical_attrs 100 100  750  237 0 0 0> // U
+            , <&key_physical_attrs 100 100  850  237 0 0 0> // I
+            , <&key_physical_attrs 100 100  950  237 0 0 0> // O
+            , <&key_physical_attrs 100 100 1050  237 0 0 0> // P
+            , <&key_physical_attrs 100 100 1150  237 0 0 0> // [
+            , <&key_physical_attrs 100 100 1250  237 0 0 0> // ]
+            , <&key_physical_attrs 150 100 1350  237 0 0 0> // \ ANSI
+            , <&key_physical_attrs 125 100 1375  337 0 0 0> // Enter
+            , <&key_physical_attrs 175 100    0  337 0 0 0> // Caps
+            , <&key_physical_attrs 100 100  175  337 0 0 0> // A
+            , <&key_physical_attrs 100 100  275  337 0 0 0> // S
+            , <&key_physical_attrs 100 100  375  337 0 0 0> // D
+            , <&key_physical_attrs 100 100  475  337 0 0 0> // F
+            , <&key_physical_attrs 100 100  575  337 0 0 0> // G
+            , <&key_physical_attrs 100 100  675  337 0 0 0> // H
+            , <&key_physical_attrs 100 100  775  337 0 0 0> // J
+            , <&key_physical_attrs 100 100  875  337 0 0 0> // K
+            , <&key_physical_attrs 100 100  975  337 0 0 0> // L
+            , <&key_physical_attrs 100 100 1075  337 0 0 0> // ;
+            , <&key_physical_attrs 100 100 1175  337 0 0 0> // '
+            , <&key_physical_attrs 100 100 1275  337 0 0 0> // # ISO
+            , <&key_physical_attrs 125 100    0  437 0 0 0> // LShift
+            , <&key_physical_attrs 100 100  125  437 0 0 0> // \ ISO
+            , <&key_physical_attrs 100 100  225  437 0 0 0> // Z
+            , <&key_physical_attrs 100 100  325  437 0 0 0> // X
+            , <&key_physical_attrs 100 100  425  437 0 0 0> // C
+            , <&key_physical_attrs 100 100  525  437 0 0 0> // V
+            , <&key_physical_attrs 100 100  625  437 0 0 0> // B
+            , <&key_physical_attrs 100 100  725  437 0 0 0> // N
+            , <&key_physical_attrs 100 100  825  437 0 0 0> // M
+            , <&key_physical_attrs 100 100  925  437 0 0 0> // ,
+            , <&key_physical_attrs 100 100 1025  437 0 0 0> // .
+            , <&key_physical_attrs 100 100 1125  437 0 0 0> // /
+            , <&key_physical_attrs 275 100 1225  437 0 0 0> // RShift
+            , <&key_physical_attrs 100 100    0  537 0 0 0> // Fn
+            , <&key_physical_attrs 125 100  100  537 0 0 0> // LCtrl
+            , <&key_physical_attrs 100 100  225  537 0 0 0> // Win
+            , <&key_physical_attrs 100 100  325  537 0 0 0> // LAlt
+            , <&key_physical_attrs 500 100  425  537 0 0 0> // Space
+            , <&key_physical_attrs 100 100  925  537 0 0 0> // AltGr
+            , <&key_physical_attrs 100 100 1025  537 0 0 0> // Menu
+            , <&key_physical_attrs 100 100 1125  537 0 0 0> // RCtrl
+            , <&key_physical_attrs  91  70 1225  537 0 0 0> // Back
+            , <&key_physical_attrs  92  70 1316  537 0 0 0> // Up
+            , <&key_physical_attrs  92  70 1408  537 0 0 0> // Forward
+            , <&key_physical_attrs  91  70 1225  607 0 0 0> // Left
+            , <&key_physical_attrs  92  70 1316  607 0 0 0> // Down
+            , <&key_physical_attrs  92  70 1408  607 0 0 0> // Right
+            ;
     };
 
     // Keys left to right, row by row; RC(r,c) = SENSEr x DRVc, row 8 = HOTKEY

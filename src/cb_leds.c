@@ -19,8 +19,8 @@
 //    with USB in; the others go when their cause does.
 // 2. Low battery (on battery, under CONFIG_RETHINK_CB_LEDS_LOW_BATTERY_MV):
 //    a short red flash every 5 s.
-// 3. Charging (USB power): amber breathing while the nPM1300 charges, green
-//    once it is done; nothing with charging off or no cell.
+// 3. Charging (USB power): amber breathing while the nPM1300 charges, slow
+//    green breathing once it is done; nothing with charging off or no cell.
 // 4. Battery level (on plugging in USB, &cbl CBL_BATTERY, "leds battery"):
 //    one white LED per started quarter, the last one dimmed to the rest.
 // 5. Connecting (after start, a profile change, the switch to Bluetooth, or a
@@ -90,6 +90,8 @@ LOG_MODULE_REGISTER(rethink_cb_leds, CONFIG_ZMK_LOG_LEVEL);
 #define BATTERY_SHOW_MS 3000
 #define PULSE_MS 1600
 #define CHARGE_BREATHE_MS 3000
+// Slower, and not solid: MCUboot's recovery lights the same green
+#define CHARGED_BREATHE_MS 5000
 #define PAIR_BLINK_MS 250
 #define LOW_FLASH_MS 100
 #define LOW_PERIOD_MS 5000
@@ -456,8 +458,9 @@ static void layer_charging(struct frame *f, int64_t now) {
         f->rgb_used = true;
         want(f, TICK_MS);
     } else if (val.val1 & CHG_COMPLETE) {
-        f->level[LED_G] = 255;
+        f->level[LED_G] = breathe(now, CHARGED_BREATHE_MS);
         f->rgb_used = true;
+        want(f, TICK_MS);
     }
 #endif
 }
@@ -735,8 +738,8 @@ static int cb_leds_listener(const zmk_event_t *eh) {
 #if DT_NODE_HAS_PROP(DT_NODELABEL(cbl), keypad_layer)
     const struct zmk_layer_state_changed *lc = as_zmk_layer_state_changed(eh);
 
-    if (lc && lc->layer ==
-                  zmk_keymap_layer_index_to_id(DT_PROP(DT_NODELABEL(cbl), keypad_layer))) {
+    // The layer's ID, which stays when ZMK Studio moves it
+    if (lc && lc->layer == DT_PROP(DT_NODELABEL(cbl), keypad_layer)) {
         rethink_cb_leds_anim(lc->state ? RETHINK_ANIM_KEYPAD_ON : RETHINK_ANIM_KEYPAD_OFF);
     }
 #endif
@@ -847,10 +850,29 @@ static int cbl_released(struct zmk_behavior_binding *binding,
     return ZMK_BEHAVIOR_OPAQUE;
 }
 
+#if IS_ENABLED(CONFIG_ZMK_BEHAVIOR_METADATA)
+// Names for ZMK Studio
+static const struct behavior_parameter_value_metadata cbl_values[] = {
+    {.display_name = "Battery Level",
+     .type = BEHAVIOR_PARAMETER_VALUE_TYPE_VALUE,
+     .value = CBL_BATTERY},
+};
+
+static const struct behavior_parameter_metadata_set cbl_set = {
+    .param1_values = cbl_values,
+    .param1_values_len = ARRAY_SIZE(cbl_values),
+};
+
+static const struct behavior_parameter_metadata cbl_metadata = {.sets_len = 1, .sets = &cbl_set};
+#endif
+
 static const struct behavior_driver_api cbl_api = {
     .binding_pressed = cbl_pressed,
     .binding_released = cbl_released,
     .locality = BEHAVIOR_LOCALITY_CENTRAL,
+#if IS_ENABLED(CONFIG_ZMK_BEHAVIOR_METADATA)
+    .parameter_metadata = &cbl_metadata,
+#endif
 };
 
 BEHAVIOR_DT_INST_DEFINE(0, NULL, NULL, NULL, NULL, POST_KERNEL,

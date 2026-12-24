@@ -11,7 +11,8 @@
  *
  * Above the keyboard: mute, volume down/up, mic mute (F20, which Linux treats
  * as mic mute), ThinkVantage and power. ThinkVantage shows the battery level
- * on the Control Board's white LEDs; power sends nothing.
+ * on the Control Board's white LEDs, Fn+ThinkVantage unlocks ZMK Studio;
+ * power sends nothing.
  * The keys left and right of Up are browser back and forward.
  *
  * Fn is the bottom-left key, as on the ThinkPad, and does what the keycaps
@@ -30,6 +31,9 @@
  * and M, / * - + on 0, P, ; and /. It sends digits and keypad operators,
  * which don't depend on the host's Num Lock.
  */
+
+// Every ZMK behavior, so ZMK Studio offers them all
+#define ZMK_BEHAVIORS_KEEP_ALL
 
 #include <behaviors.dtsi>
 #include <dt-bindings/zmk/keys.h>
@@ -55,18 +59,21 @@
         // press-to-select on/off; with Shift: middle-button scrolling on/off
         tp_f8: tp_f8 {
             compatible = "zmk,behavior-mod-morph";
+            display-name = "Stick Key (Fn+F8)";
             #binding-cells = <0>;
             bindings = <&tp_f8_alt>, <&tp TP_SCROLL_TOG>;
             mods = <(MOD_LSFT|MOD_RSFT)>;
         };
         tp_f8_alt: tp_f8_alt {
             compatible = "zmk,behavior-mod-morph";
+            display-name = "Stick Key: no Shift";
             #binding-cells = <0>;
             bindings = <&tp_f8_ctrl>, <&tp TP_PTS_TOG>;
             mods = <(MOD_LALT|MOD_RALT)>;
         };
         tp_f8_ctrl: tp_f8_ctrl {
             compatible = "zmk,behavior-mod-morph";
+            display-name = "Stick Key: no Shift, Alt";
             #binding-cells = <0>;
             bindings = <&tp TP_TOG>, <&tp TP_RECAL>;
             mods = <(MOD_LCTL|MOD_RCTL)>;
@@ -126,8 +133,8 @@
         fn_layer {
             display-name = "Fn";
             bindings = <
-                // Esc     Mute    VolDn   VolUp   MicMute  ThinkVantage  Power   PrtSc          ScrLk     Pause                Insert  Delete  Home          PgUp
-                   &trans  &trans  &trans  &trans  &trans   &trans        &trans  &kp LA(PSCRN)  &tog NUM  &kp LC(PAUSE_BREAK)  &trans  &trans  &kp C_BRI_UP  &trans
+                // Esc     Mute    VolDn   VolUp   MicMute  ThinkVantage    Power   PrtSc          ScrLk     Pause                Insert  Delete  Home          PgUp
+                   &trans  &trans  &trans  &trans  &trans   &studio_unlock  &trans  &kp LA(PSCRN)  &tog NUM  &kp LC(PAUSE_BREAK)  &trans  &trans  &kp C_BRI_UP  &trans
                 // F1      F2         F3      F4           F5      F6      F7         F8      F9      F10     F11     F12     End           PgDn
                    &trans  &kp LG(L)  &trans  &kp C_SLEEP  &trans  &trans  &kp LG(P)  &tp_f8  &trans  &trans  &trans  &trans  &kp C_BRI_DN  &trans
                 // `       1       2       3       4       5       6       7       8       9       0       -       =       Bksp
@@ -143,6 +150,15 @@
                 // Left        Down      Right
                    &kp C_PREV  &kp C_PP  &kp C_NEXT
             >;
+        };
+
+        // Spare layers: ZMK Studio can add these two
+        spare_1 {
+            status = "reserved";
+        };
+
+        spare_2 {
+            status = "reserved";
         };
     };
 };

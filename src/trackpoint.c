@@ -681,7 +681,7 @@ static bool middle_scrolls(void) {
     bool on = setting(RETHINK_TP_MIDDLE_SCROLL) != 0;
 
 #if DT_INST_NODE_HAS_PROP(0, fn_layer)
-    if (zmk_keymap_layer_active(zmk_keymap_layer_index_to_id(DT_INST_PROP(0, fn_layer)))) {
+    if (zmk_keymap_layer_active(DT_INST_PROP(0, fn_layer))) {
         on = !on;
     }
 #endif
