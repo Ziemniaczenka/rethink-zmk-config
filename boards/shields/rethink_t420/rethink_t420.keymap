@@ -10,7 +10,8 @@
  * \ right of LShift.
  *
  * Above the keyboard: mute, volume down/up, mic mute (F20, which Linux treats
- * as mic mute), ThinkVantage and power. ThinkVantage and power send nothing.
+ * as mic mute), ThinkVantage and power. ThinkVantage shows the battery level
+ * on the Control Board's white LEDs; power sends nothing.
  * The keys left and right of Up are browser back and forward.
  *
  * Fn is the bottom-left key, as on the ThinkPad, and does what the keycaps
@@ -32,6 +33,7 @@
 
 #include <behaviors.dtsi>
 #include <dt-bindings/zmk/keys.h>
+#include <dt-bindings/rethink/cb_leds.h>
 #include <dt-bindings/rethink/trackpoint.h>
 
 #define NUM 1
@@ -75,8 +77,8 @@
         base_layer {
             display-name = "Base";
             bindings = <
-                // Esc      Mute        VolDn         VolUp         MicMute  ThinkVantage  Power  PrtSc      ScrLk     Pause            Insert   Delete   Home      PgUp
-                   &kp ESC  &kp C_MUTE  &kp C_VOL_DN  &kp C_VOL_UP  &kp F20  &none         &none  &kp PSCRN  &kp SLCK  &kp PAUSE_BREAK  &kp INS  &kp DEL  &kp HOME  &kp PG_UP
+                // Esc      Mute        VolDn         VolUp         MicMute  ThinkVantage      Power  PrtSc      ScrLk     Pause            Insert   Delete   Home      PgUp
+                   &kp ESC  &kp C_MUTE  &kp C_VOL_DN  &kp C_VOL_UP  &kp F20  &cbl CBL_BATTERY  &none  &kp PSCRN  &kp SLCK  &kp PAUSE_BREAK  &kp INS  &kp DEL  &kp HOME  &kp PG_UP
                 // F1      F2      F3      F4      F5      F6      F7      F8      F9      F10      F11      F12      End      PgDn
                    &kp F1  &kp F2  &kp F3  &kp F4  &kp F5  &kp F6  &kp F7  &kp F8  &kp F9  &kp F10  &kp F11  &kp F12  &kp END  &kp PG_DN
                 // `          1       2       3       4       5       6       7       8       9       0       -          =          Bksp

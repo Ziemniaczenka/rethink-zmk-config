@@ -12,6 +12,8 @@
  * back/forward on PgUp/PgDn, media on the arrows. Battery, wireless,
  * camera, hibernate and zoom have none and are left out.
  *
+ * Fn+C (charge) shows the battery level on the Control Board's white LEDs.
+ *
  * Fn+F8 (pointing device) switches the TrackPoint on and off; Ctrl+Fn+F8
  * recalibrates it, with the hands off the stick; Alt+Fn+F8 switches
  * press-to-select (clicking by pressing the stick) on and off; Shift+Fn+F8
@@ -25,6 +27,7 @@
 
 #include <behaviors.dtsi>
 #include <dt-bindings/zmk/keys.h>
+#include <dt-bindings/rethink/cb_leds.h>
 #include <dt-bindings/rethink/trackpoint.h>
 
 #define NUM 1
@@ -116,8 +119,8 @@
                    &trans  &trans  &trans  &trans  &trans  &trans  &trans  &trans  &trans  &trans  &trans  &trans  &trans  &trans
                 // Caps    A       S       D       F       G       H       J       K       L       ;       '       #
                    &trans  &trans  &trans  &trans  &trans  &trans  &trans  &trans  &trans  &trans  &trans  &trans  &trans
-                // LShift  \       Z       X       C       V       B       N       M       ,       .       /       RShift
-                   &trans  &trans  &trans  &trans  &trans  &trans  &trans  &trans  &trans  &trans  &trans  &trans  &trans
+                // LShift  \       Z       X       C                 V       B       N       M       ,       .       /       RShift
+                   &trans  &trans  &trans  &trans  &cbl CBL_BATTERY  &trans  &trans  &trans  &trans  &trans  &trans  &trans  &trans
                 // Fn      LCtrl   Win     LAlt    Space   AltGr   Menu    RCtrl   PgUp           Up          PgDn
                    &trans  &trans  &trans  &trans  &trans  &trans  &trans  &trans  &kp C_AC_BACK  &kp C_STOP  &kp C_AC_FORWARD
                 // Left        Down      Right

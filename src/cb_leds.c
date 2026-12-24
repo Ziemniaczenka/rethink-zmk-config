@@ -7,16 +7,19 @@
 // one (PWM21), dimmed by PWM. One manager decides what they show, layer by
 // layer; the highest active layer that uses a group (white or RGB) has it:
 //
-// 1. Errors (rethink_cb_leds_error): red, the error number in binary on the
-//    white LEDs, one number after the other, 1 s on and 1 s off.
+// 1. Errors (rethink_cb_leds_error, numbers in rethink/cb_leds.h): red, the
+//    number in binary on the white LEDs (LED 1 = 1, 2 = 2, 3 = 4, 4 = 8), one
+//    number after the other, 1 s on and 1 s off. For
+//    CONFIG_RETHINK_CB_LEDS_ERROR_S after a new error and after plugging in
+//    USB, so a standing one (no stick, say) doesn't hide the rest for good.
 // 2. Low battery (on battery, under CONFIG_RETHINK_CB_LEDS_LOW_BATTERY_MV):
 //    a short red flash every 5 s.
 // 3. Charging (USB power): amber breathing while the nPM1300 charges, green
 //    once it is done; nothing with charging off or no cell.
 // 4. Battery level (on plugging in USB, &cbl CBL_BATTERY, "leds battery"):
 //    one white LED per started quarter, the last one dimmed to the rest.
-// 5. Connecting (after start, a profile change, or a key pressed while the
-//    Bluetooth profile isn't connected): the profile's white LED breathes,
+// 5. Connecting (after start, a profile change, the switch to Bluetooth, or a
+//    key pressed while no host takes it): the profile's white LED breathes,
 //    or blinks fast while the profile is unpaired, until a host connects or
 //    CONFIG_RETHINK_CB_LEDS_CONNECTING_MS pass.
 // 6. Profile (after connecting, a profile change or start): the profile's
@@ -34,6 +37,7 @@
 #include <zephyr/drivers/pwm.h>
 #include <zephyr/drivers/sensor.h>
 #include <zephyr/init.h>
+#include <zephyr/input/input.h>
 #include <zephyr/kernel.h>
 #include <zephyr/logging/log.h>
 #include <zephyr/settings/settings.h>
@@ -71,6 +75,7 @@ LOG_MODULE_REGISTER(rethink_cb_leds, CONFIG_ZMK_LOG_LEVEL);
 #define PROFILE_MS CONFIG_RETHINK_CB_LEDS_PROFILE_MS
 #define CONNECTING_MS CONFIG_RETHINK_CB_LEDS_CONNECTING_MS
 #define LOW_MV CONFIG_RETHINK_CB_LEDS_LOW_BATTERY_MV
+#define ERROR_MS (CONFIG_RETHINK_CB_LEDS_ERROR_S * 1000)
 
 #define TICK_MS 20
 #define POLL_MS 1000
@@ -82,6 +87,8 @@ LOG_MODULE_REGISTER(rethink_cb_leds, CONFIG_ZMK_LOG_LEVEL);
 #define LOW_FLASH_MS 100
 #define LOW_PERIOD_MS 5000
 #define ERROR_HALF_MS 1000
+// Framework-cb's mode switch work has run by then
+#define MODE_SETTLE_MS 100
 // Readings in a row under (or over, with the hysteresis) the threshold
 #define LOW_READINGS 3
 #define LOW_HYST_MV 100
@@ -118,6 +125,8 @@ static int64_t profile_until;
 static int64_t connecting_until;
 static int64_t battery_until;
 static int64_t start_ms;
+static int64_t error_until;
+static int64_t error_start;
 // Errors 1-15 as bits
 static uint16_t errors;
 static bool low_battery;
@@ -128,6 +137,30 @@ static bool dead;
 // Pulses last set, to skip unchanged channels
 static uint32_t last_pulse[N_LEDS];
 static bool pwm_ready;
+
+// The LEDs of one PWM
+static const struct {
+    uint8_t first;
+    uint8_t last;
+} groups[] = {{LED_R, LED_B}, {LED_W1, LED_W4}};
+// Group just gone dark: its PWM is stopped once more on the next tick
+static bool settle[ARRAY_SIZE(groups)];
+
+static const char *const error_names[] = {
+    [RETHINK_ERR_NO_ADAPTER] = "adapter board not found",
+    [RETHINK_ERR_ADAPTER_IO] = "adapter board stopped answering",
+    [RETHINK_ERR_NO_STICK] = "pointing stick doesn't answer",
+    [RETHINK_ERR_STICK_SELF_TEST] = "pointing stick failed its self-test",
+    [RETHINK_ERR_STICK_RESET] = "pointing stick left off: its switch-on reset the board",
+    [RETHINK_ERR_MATRIX_ROW] = "matrix row held low",
+    [RETHINK_ERR_CRASH] = "restarted after a crash or hang",
+    [RETHINK_ERR_RESET_LOOP] = "was off after resets in a row",
+    [RETHINK_ERR_CHARGER] = "charger error",
+};
+
+static const char *error_name(int code) {
+    return code < ARRAY_SIZE(error_names) && error_names[code] ? error_names[code] : "?";
+}
 
 static void tick(struct k_work *work);
 static K_WORK_DELAYABLE_DEFINE(tick_work, tick);
@@ -163,17 +196,20 @@ static bool usb_powered(void) {
 #endif
 }
 
-static bool on_ble(void) {
+// The mode switch is on Bluetooth. Not the selected endpoint: that is none
+// while no host is connected.
+static bool bt_mode(void) {
 #if IS_ENABLED(CONFIG_ZMK_BLE)
-    return zmk_endpoint_get_selected().transport == ZMK_TRANSPORT_BLE;
+    return zmk_ble_is_enabled();
 #else
     return false;
 #endif
 }
 
+// The profile's host in Bluetooth mode, else USB's
 static bool host_connected(void) {
 #if IS_ENABLED(CONFIG_ZMK_BLE)
-    if (on_ble()) {
+    if (bt_mode()) {
         return zmk_ble_active_profile_is_connected();
     }
 #endif
@@ -206,9 +242,35 @@ static int soc_pct(void) {
     return -1;
 }
 
+// With the lock held. A new error shows from its start.
+static void error_set(int code, bool on) {
+    int64_t now = k_uptime_get();
+
+    if (on && !(errors & BIT(code))) {
+        LOG_WRN("Error %d on the LEDs: %s", code, error_name(code));
+        if (now >= error_until) {
+            error_start = now;
+        }
+        error_until = now + ERROR_MS;
+    }
+    WRITE_BIT(errors, code, on);
+}
+
+// The nPM1300's charger error register, as last fetched by the fuel gauge
+static void check_charger(void) {
+#if HAS_CHARGER
+    struct sensor_value val;
+
+    if (sensor_channel_get(charger, SENSOR_CHAN_NPM13XX_CHARGER_ERROR, &val) == 0) {
+        error_set(RETHINK_ERR_CHARGER, val.val1 != 0);
+    }
+#endif
+}
+
 static void layer_errors(struct frame *f, int64_t now) {
     int count = __builtin_popcount(errors);
-    int slot = (now / (2 * ERROR_HALF_MS)) % count;
+    int t = now - error_start;
+    int slot = (t / (2 * ERROR_HALF_MS)) % count;
     int code = 0;
 
     for (int i = 1, n = 0; i < 16; i++) {
@@ -217,14 +279,15 @@ static void layer_errors(struct frame *f, int64_t now) {
             break;
         }
     }
-    if ((now / ERROR_HALF_MS) % 2 == 0) {
+    if ((t / ERROR_HALF_MS) % 2 == 0) {
         f->level[LED_R] = 255;
         for (int i = 0; i < 4; i++) {
             f->level[LED_W1 + i] = (code & BIT(i)) ? 255 : 0;
         }
     }
     f->rgb_used = f->white_used = true;
-    want(f, ERROR_HALF_MS - now % ERROR_HALF_MS);
+    want(f, ERROR_HALF_MS - t % ERROR_HALF_MS);
+    want(f, error_until - now);
 }
 
 static void layer_low_battery(struct frame *f, int64_t now) {
@@ -298,7 +361,8 @@ static void layer_profile(struct frame *f, int64_t now, bool connected) {
     int left = profile_until - now;
     uint8_t level = left >= FADE_MS ? 255 : left * 255 / FADE_MS;
 
-    if (on_ble()) {
+    // A higher layer keeps the white LEDs
+    if (bt_mode() && !f->white_used) {
         white_profile(f, level);
     }
     if (connected && !f->rgb_used) {
@@ -313,7 +377,10 @@ static void compose(struct frame *f, int64_t now) {
 
     *f = (struct frame){0};
 
-    if (errors) {
+    if (usb_powered()) {
+        check_charger();
+    }
+    if (errors && now < error_until) {
         layer_errors(f, now);
     }
     if (!f->rgb_used && low_battery && !usb_powered()) {
@@ -330,7 +397,7 @@ static void compose(struct frame *f, int64_t now) {
         connecting_until = 0;
         profile_until = now + PROFILE_MS;
     }
-    if (!f->white_used && now < connecting_until) {
+    if (!f->white_used && bt_mode() && now < connecting_until) {
         layer_connecting(f, now);
     }
     if (now < profile_until) {
@@ -346,19 +413,45 @@ static uint32_t pulse(int i, uint8_t level) {
     return (uint64_t)period * level * level * pct / (255 * 255 * 100);
 }
 
-static void apply(const struct frame *f) {
-    for (int i = 0; i < N_LEDS; i++) {
-        uint32_t p = pulse(i, f->level[i]);
+static void set(int i, uint32_t p) {
+    int err = pwm_set_pulse_dt(&pwms[i], p);
 
-        if (p != last_pulse[i]) {
-            int err = pwm_set_pulse_dt(&pwms[i], p);
-
-            if (err) {
-                LOG_WRN("LED %d: %d", i, err);
-            }
-            last_pulse[i] = p;
-        }
+    if (err) {
+        LOG_WRN("LED %d: %d", i, err);
     }
+    last_pulse[i] = p;
+}
+
+// The PWM driver restarts its sequence for each LED it changes and stops the
+// PWM with the last one that goes dark. Several LEDs going dark together put
+// that stop microseconds behind a start; should it get lost, they would stay
+// lit until the next change. So a dark group is stopped again a tick later.
+// True if a group waits for that.
+static bool apply(const struct frame *f) {
+    bool waiting = false;
+
+    for (int g = 0; g < ARRAY_SIZE(groups); g++) {
+        bool changed = false;
+        bool dark = true;
+
+        for (int i = groups[g].first; i <= groups[g].last; i++) {
+            uint32_t p = pulse(i, f->level[i]);
+
+            if (p != last_pulse[i]) {
+                set(i, p);
+                changed = true;
+            }
+            dark = dark && p == 0;
+        }
+        if (changed) {
+            settle[g] = dark;
+        } else if (settle[g]) {
+            settle[g] = false;
+            set(groups[g].first, 0);
+        }
+        waiting = waiting || settle[g];
+    }
+    return waiting;
 }
 
 static void tick(struct k_work *work) {
@@ -373,7 +466,9 @@ static void tick(struct k_work *work) {
     compose(&f, now);
     k_mutex_unlock(&lock);
 
-    apply(&f);
+    if (apply(&f)) {
+        want(&f, TICK_MS);
+    }
     if (f.next > 0) {
         k_work_reschedule(&tick_work, K_MSEC(f.next));
     }
@@ -383,7 +478,7 @@ static void kick(void) { k_work_reschedule(&tick_work, K_NO_WAIT); }
 
 static void show_profile(int64_t now, bool connecting) {
     profile_until = now + PROFILE_MS;
-    if (connecting && on_ble() && !host_connected()) {
+    if (connecting && bt_mode() && !host_connected()) {
         connecting_until = now + CONNECTING_MS;
         start_ms = now;
     }
@@ -401,7 +496,7 @@ void rethink_cb_leds_error(uint8_t code, bool on) {
     k_mutex_lock(&lock, K_FOREVER);
 
     if (code >= 1 && code <= 15) {
-        WRITE_BIT(errors, code, on);
+        error_set(code, on);
     }
     k_mutex_unlock(&lock);
     kick();
@@ -440,8 +535,15 @@ void rethink_cb_leds_off(void) {
     k_work_cancel_delayable(&tick_work);
     if (pwm_ready) {
         for (int i = 0; i < N_LEDS; i++) {
-            pwm_set_pulse_dt(&pwms[i], 0);
+            set(i, 0);
         }
+        // The PWMs stop at the end of a period, and must have before System
+        // OFF; twice, see apply()
+        k_msleep(1);
+        for (int g = 0; g < ARRAY_SIZE(groups); g++) {
+            set(groups[g].first, 0);
+        }
+        k_msleep(1);
     }
 }
 
@@ -461,7 +563,8 @@ static int cb_leds_listener(const zmk_event_t *eh) {
 
     const struct zmk_position_state_changed *ps = as_zmk_position_state_changed(eh);
 
-    if (ps && ps->state && on_ble() && !connected && now >= connecting_until) {
+    if (ps && ps->state && bt_mode() && now >= connecting_until &&
+        zmk_endpoint_get_selected().transport == ZMK_TRANSPORT_NONE) {
         // Keys pressed while no host listens: show that it is connecting
         show_profile(now, true);
     }
@@ -475,6 +578,9 @@ static int cb_leds_listener(const zmk_event_t *eh) {
 
         if (powered && !was_powered) {
             battery_until = now + BATTERY_SHOW_MS;
+            // Standing errors once more
+            error_start = now;
+            error_until = now + ERROR_MS;
             // Over USB the readings drop under the threshold no more
             low_battery = false;
             low_count = 0;
@@ -508,6 +614,27 @@ ZMK_SUBSCRIPTION(rethink_cb_leds, zmk_ble_active_profile_changed);
 ZMK_SUBSCRIPTION(rethink_cb_leds, zmk_usb_conn_state_changed);
 #endif
 
+// The switch to Bluetooth changes no endpoint until a host connects, so it is
+// followed here (framework-cb's mode_switch.c acts on the same event)
+static void mode_changed(struct k_work *work) {
+    k_mutex_lock(&lock, K_FOREVER);
+    show_profile(k_uptime_get(), true);
+    k_mutex_unlock(&lock);
+    kick();
+}
+
+static K_WORK_DELAYABLE_DEFINE(mode_work, mode_changed);
+
+#define SWITCH DT_NODELABEL(protocol_switch)
+
+static void switch_moved(struct input_event *evt, void *user_data) {
+    if (evt->type == INPUT_EV_KEY && evt->code == DT_PROP(SWITCH, zephyr_code)) {
+        k_work_reschedule(&mode_work, K_MSEC(MODE_SETTLE_MS));
+    }
+}
+
+INPUT_CALLBACK_DEFINE(DEVICE_DT_GET(DT_PARENT(SWITCH)), switch_moved, NULL);
+
 static int cb_leds_init(void) {
     for (int i = 0; i < N_LEDS; i++) {
         if (!pwm_is_ready_dt(&pwms[i])) {
@@ -523,16 +650,14 @@ static int cb_leds_init(void) {
 SYS_INIT(cb_leds_init, APPLICATION, CONFIG_APPLICATION_INIT_PRIORITY);
 
 // After settings_load(), once the stored profile is known: the start shows
-// the profile and the connecting animation
+// the profile and the connecting animation, once the mode switch is read
 static int cb_leds_commit(void) {
-    k_mutex_lock(&lock, K_FOREVER);
-
 #if IS_ENABLED(CONFIG_ZMK_BLE)
+    k_mutex_lock(&lock, K_FOREVER);
     profile = zmk_ble_active_profile_index();
-#endif
-    show_profile(k_uptime_get(), true);
     k_mutex_unlock(&lock);
-    kick();
+#endif
+    k_work_reschedule(&mode_work, K_MSEC(MODE_SETTLE_MS));
     return 0;
 }
 
@@ -606,17 +731,27 @@ static int cmd_stat(const struct shell *sh, size_t argc, char **argv) {
     int p = profile;
     int conn = connecting_until > now ? connecting_until - now : 0;
     int prof = profile_until > now ? profile_until - now : 0;
+    int batt = battery_until > now ? battery_until - now : 0;
+    int err_ms = error_until > now ? error_until - now : 0;
     k_mutex_unlock(&lock);
 
-    shell_print(sh, "errors 0x%04x, low battery %d, profile %d, connected %d, usb %d", e, low,
-                p, host_connected(), usb_powered());
-    shell_print(sh, "connecting %d ms, profile shown %d ms left, level %d %%", conn, prof,
-                soc_pct());
+    shell_print(sh, "errors 0x%04x, low battery %d, profile %d, connected %d, usb %d, Bluetooth mode %d", e, low,
+                p, host_connected(), usb_powered(), bt_mode());
+    shell_print(sh, "ms left: errors %d, battery %d, connecting %d, profile %d; level %d %%",
+                err_ms, batt, conn, prof, soc_pct());
+    for (int i = 1; i < 16; i++) {
+        if (e & BIT(i)) {
+            shell_print(sh, "error %d: %s", i, error_name(i));
+        }
+    }
 #if HAS_CHARGER
     struct sensor_value val;
 
     if (sensor_channel_get(charger, SENSOR_CHAN_NPM13XX_CHARGER_STATUS, &val) == 0) {
         shell_print(sh, "charger status 0x%02x", val.val1);
+    }
+    if (sensor_channel_get(charger, SENSOR_CHAN_NPM13XX_CHARGER_ERROR, &val) == 0) {
+        shell_print(sh, "charger error 0x%02x", val.val1);
     }
 #endif
     for (int i = 0; i < N_LEDS; i++) {

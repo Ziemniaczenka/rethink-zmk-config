@@ -75,6 +75,7 @@ BUILD_ASSERT(!DIRECT || DT_INST_NODE_HAS_PROP(0, int_gpios), "direct-gpios needs
 
 #if HAS_EXPANDER
 #include <rethink/adapter.h>
+#include <rethink/cb_leds.h>
 #include <rethink/expander.h>
 #endif
 
@@ -185,6 +186,7 @@ static void recover(uint32_t held, size_t col) {
             LOG_WRN("Rows 0x%02x still active %u us after column %u: shorted to GND? The next "
                     "column may show their keys",
                     still, us, col);
+            rethink_cb_leds_error(RETHINK_ERR_MATRIX_ROW, true);
         }
     } else if (us > recover_max_us) {
         recover_max_us = us;

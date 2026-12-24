@@ -45,10 +45,11 @@ What a keyboard has (status LEDs, KBD_BL_DTCT pin, backlight) is set by its shie
 | `CONFIG_RETHINK_WIRED_OFF_DELAY_MS` | 3000 | Delay before powering off |
 | `CONFIG_RETHINK_PAIRING_BUTTON_TAP_WINDOW_MS` | 400 with `RETHINK_BACKLIGHT_TAP_UNLOCK`, else 0 | Maximum gap between taps; 0: a tap acts at once (no triple tap) |
 | `CONFIG_RETHINK_CB_LEDS` | y | Control Board LEDs over PWM: errors, low battery, charging, battery level, connecting, profile (src/cb_leds.c; replaces framework-cb's `CONFIG_FRAMEWORK_CB_STATUS_LED`, which the shields set to n) |
-| `CONFIG_RETHINK_CB_LEDS_WHITE_BRIGHTNESS` | 30 | White LEDs at full, % duty |
-| `CONFIG_RETHINK_CB_LEDS_RGB_BRIGHTNESS` | 50 | RGB LED at full, % duty |
+| `CONFIG_RETHINK_CB_LEDS_WHITE_BRIGHTNESS` | 80 | White LEDs at full, % duty |
+| `CONFIG_RETHINK_CB_LEDS_RGB_BRIGHTNESS` | 80 | RGB LED at full, % duty |
 | `CONFIG_RETHINK_CB_LEDS_PROFILE_MS` | 3000 | How long the profile (and blue, when connected) shows |
 | `CONFIG_RETHINK_CB_LEDS_CONNECTING_MS` | 10000 | Longest connecting animation |
+| `CONFIG_RETHINK_CB_LEDS_ERROR_S` | 15 | How long an [error number](diagnostics.md#errors-on-the-leds) shows, after it occurs and after plugging in USB |
 | `CONFIG_RETHINK_CB_LEDS_LOW_BATTERY_MV` | 3500 | Red flash every 5 s on battery under this |
 | `CONFIG_RETHINK_ADAPTER` | if `rethink,adapter-ctrl` in DT | Adapter bring-up, status LEDs, BOOST_EN, KBD_BL_DTCT |
 | `CONFIG_RETHINK_ADAPTER_LED_SELFTEST` | n | Light each status LED in turn at boot |

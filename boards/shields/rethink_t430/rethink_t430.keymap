@@ -11,7 +11,8 @@
  * keyboard lacks \ right of LShift.
  *
  * Above the keyboard: mute, volume down/up, mic mute (F20, which Linux treats
- * as mic mute), ThinkVantage and power. ThinkVantage and power send nothing.
+ * as mic mute), ThinkVantage and power. ThinkVantage shows the battery level
+ * on the Control Board's white LEDs; power sends nothing.
  *
  * F1-F12 send F1-F12. Fn does what the keycaps show where a standard key
  * code exists: lock (Win+L) on F3, sleep on F4, display (Win+P) on F7,
@@ -30,6 +31,7 @@
 #include <behaviors.dtsi>
 #include <dt-bindings/zmk/backlight.h>
 #include <dt-bindings/zmk/keys.h>
+#include <dt-bindings/rethink/cb_leds.h>
 #include <dt-bindings/rethink/trackpoint.h>
 
 #define FN 1
@@ -69,8 +71,8 @@
         base_layer {
             display-name = "Base";
             bindings = <
-                // Mute        VolDn         VolUp         MicMute  ThinkVantage  Power
-                   &kp C_MUTE  &kp C_VOL_DN  &kp C_VOL_UP  &kp F20  &none         &none
+                // Mute        VolDn         VolUp         MicMute  ThinkVantage      Power
+                   &kp C_MUTE  &kp C_VOL_DN  &kp C_VOL_UP  &kp F20  &cbl CBL_BATTERY  &none
                 // Esc      F1      F2      F3      F4      F5      F6      F7      F8      F9      F10      F11      F12      Home      End      Insert   Delete
                    &kp ESC  &kp F1  &kp F2  &kp F3  &kp F4  &kp F5  &kp F6  &kp F7  &kp F8  &kp F9  &kp F10  &kp F11  &kp F12  &kp HOME  &kp END  &kp INS  &kp DEL
                 // `          1       2       3       4       5       6       7       8       9       0       -          =          Bksp

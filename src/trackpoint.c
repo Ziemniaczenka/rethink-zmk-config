@@ -77,6 +77,7 @@
 
 #include <dt-bindings/rethink/trackpoint.h>
 #include <rethink/adapter.h>
+#include <rethink/cb_leds.h>
 #include <rethink/expander.h>
 #include <rethink/power.h>
 #include <rethink/trackpoint.h>
@@ -988,7 +989,7 @@ static int start_stick(void) {
 
     if (!err && (reply[0] != PS2_SELF_TEST_OK || reply[1] != 0x00)) {
         LOG_ERR("Self-test failed: %02x %02x", reply[0], reply[1]);
-        err = -EIO;
+        err = -EBADMSG;
     }
     if (err) {
         LOG_WRN("No pointing stick answered (%d), powering it off", err);
@@ -1041,10 +1042,19 @@ static int start_stick(void) {
     return 0;
 }
 
+// On the Control Board's LEDs: how a start ended, or 0 with the stick off by
+// hand. Without the adapter (-ENODEV) its own error shows.
+static void show_error(int err) {
+    rethink_cb_leds_error(RETHINK_ERR_STICK_RESET, false);
+    rethink_cb_leds_error(RETHINK_ERR_STICK_SELF_TEST, err == -EBADMSG);
+    rethink_cb_leds_error(RETHINK_ERR_NO_STICK, err && err != -EBADMSG && err != -ENODEV);
+}
+
 // Whatever the stick did, the board came through its switch-on
 static int start_locked(void) {
     int err = start_stick();
 
+    show_error(err);
     guard_clear();
     atomic_set(&held, RETHINK_TP_HELD_NONE);
     return err;
@@ -1451,6 +1461,7 @@ static void carry_out(atomic_val_t req) {
     }
     if (req & BIT(TP_OFF)) {
         rethink_tp_power_off();
+        show_error(0);
         // Off by hand: no start when USB power comes
         atomic_set(&held, RETHINK_TP_HELD_NONE);
     }
@@ -1504,6 +1515,7 @@ static void boot_start(void) {
 #if GUARD
     if (guard) {
         atomic_set(&held, RETHINK_TP_HELD_GUARD);
+        rethink_cb_leds_error(RETHINK_ERR_STICK_RESET, true);
         LOG_WRN("The pointing stick's last switch-on reset the board: left off until USB power "
                 "or Fn+F8");
         return;

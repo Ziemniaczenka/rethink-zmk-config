@@ -252,6 +252,7 @@ static int starts_init(void) {
     found = stored;
     if (found.ship == SHIP_RESET_LOOP) {
         LOG_WRN("Ship mode before this start: %d resets in a row on battery", found.count);
+        rethink_cb_leds_error(RETHINK_ERR_RESET_LOOP, true);
     } else if (found.ship == SHIP_LOW_BATTERY) {
         LOG_WRN("Ship mode before this start: low battery");
     }

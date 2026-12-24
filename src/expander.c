@@ -14,6 +14,7 @@
 #include <zephyr/kernel.h>
 #include <zephyr/sys/util.h>
 
+#include <rethink/cb_leds.h>
 #include <rethink/expander.h>
 
 static const struct i2c_dt_spec i2c = I2C_DT_SPEC_GET(DT_INST_PHANDLE(0, expander));
@@ -45,6 +46,23 @@ static uint16_t regs[RETHINK_EXP_REG_COUNT];
 static bool ready;
 static K_MUTEX_DEFINE(lock);
 
+// Failed transfers in a row that mean the adapter is gone, not a glitch
+#define LOST_AFTER 5
+
+static int failures;
+
+// After each access while ready, with the lock held
+static void note_result(int err) {
+    if (!err) {
+        if (failures >= LOST_AFTER) {
+            rethink_cb_leds_error(RETHINK_ERR_ADAPTER_IO, false);
+        }
+        failures = 0;
+    } else if (failures < LOST_AFTER && ++failures == LOST_AFTER) {
+        rethink_cb_leds_error(RETHINK_ERR_ADAPTER_IO, true);
+    }
+}
+
 // One transaction: the low byte, the high byte, or both
 static int write_pair(uint8_t addr, uint16_t value, bool low, bool high) {
     uint8_t buf[3];
@@ -70,6 +88,7 @@ static int update_locked(enum rethink_exp_reg reg, uint16_t mask, uint16_t value
     }
 
     int err = write_pair(reg_addr[reg], next, changed & 0x00ff, changed & 0xff00);
+    note_result(err);
     if (!err) {
         regs[reg] = next;
     }
@@ -193,7 +212,12 @@ int rethink_exp_configure(uint8_t pin, enum rethink_exp_mode mode) {
 
 int rethink_exp_read(uint16_t *levels) {
     k_mutex_lock(&lock, K_FOREVER);
-    int err = ready ? read_locked(levels) : -ENODEV;
+    int err = -ENODEV;
+
+    if (ready) {
+        err = read_locked(levels);
+        note_result(err);
+    }
     k_mutex_unlock(&lock);
 
     return err;

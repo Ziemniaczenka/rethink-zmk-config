@@ -201,12 +201,12 @@ if RETHINK_CB_LEDS
 
 config RETHINK_CB_LEDS_WHITE_BRIGHTNESS
 	int "White LEDs' brightness (% duty at full)"
-	default 30
+	default 80
 	range 1 100
 
 config RETHINK_CB_LEDS_RGB_BRIGHTNESS
 	int "RGB LED's brightness (% duty at full)"
-	default 50
+	default 80
 	range 1 100
 
 config RETHINK_CB_LEDS_PROFILE_MS
@@ -216,6 +216,14 @@ config RETHINK_CB_LEDS_PROFILE_MS
 config RETHINK_CB_LEDS_CONNECTING_MS
 	int "Longest connecting animation (ms)"
 	default 10000
+
+config RETHINK_CB_LEDS_ERROR_S
+	int "Time an error number shows (s)"
+	default 15
+	range 1 3600
+	help
+	  After the error occurs, and again after plugging in USB. Longer
+	  hides the other LED states behind a standing error.
 
 config RETHINK_CB_LEDS_LOW_BATTERY_MV
 	int "Red flash every 5 s on battery under this (mV, 0: never)"

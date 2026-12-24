@@ -37,6 +37,7 @@
 #include <zephyr/logging/log.h>
 #include <zephyr/sys/reboot.h>
 
+#include <rethink/cb_leds.h>
 #include <rethink/reset_diag.h>
 
 LOG_MODULE_REGISTER(rethink_diag, LOG_LEVEL_INF);
@@ -368,6 +369,9 @@ static int reset_diag_init(void) {
             last.kind == KIND_FATAL   ? "; a fatal error was recorded (ble log)"
             : last.kind == KIND_STALL ? "; a stall was recorded (ble log)"
                                       : "");
+    if (last.kind != KIND_NONE || (reset_cause & RESET_WATCHDOG)) {
+        rethink_cb_leds_error(RETHINK_ERR_CRASH, true);
+    }
 
     atomic_set(&beat, k_uptime_get_32());
     k_work_schedule(&beat_work, K_SECONDS(1));

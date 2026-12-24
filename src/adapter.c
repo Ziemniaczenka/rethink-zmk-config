@@ -13,6 +13,7 @@
 #include <zephyr/logging/log.h>
 
 #include <rethink/adapter.h>
+#include <rethink/cb_leds.h>
 #include <rethink/expander.h>
 
 #if IS_ENABLED(CONFIG_ZMK_HID_INDICATORS)
@@ -337,6 +338,7 @@ static int adapter_init(void) {
 
     err = rethink_exp_init();
     if (err) {
+        rethink_cb_leds_error(RETHINK_ERR_NO_ADAPTER, true);
         LOG_WRN("ReThink adapter not found: %s did not answer (%d). Running without it.",
                 DT_NODE_FULL_NAME(EXPANDER), err);
 #if EXPANDER_ON_TP_POWER

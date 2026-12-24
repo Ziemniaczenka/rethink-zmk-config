@@ -10,3 +10,19 @@ Bluetooth connections and the cause of the last reset, from the shell (`-Snippet
 - **Stall:** the system work queue, which feeds the watchdog, ran nothing for 4 s. A timer interrupt records the work queue's state and the object it waits on, its code addresses, and the thread running instead with its pc, lr and code addresses; the watchdog resets the board a few seconds later. A watchdog reset with nothing recorded means the timer interrupt didn't run: the system timer stopped, or interrupts took all the time.
 
 Look the addresses up with the `.elf` of the build that wrote the record: the record carries that build's end of code, and `ble log` names the file, `out\elf\<artifact>-<that address>.elf`. E.g. in the build container (`.\build.ps1 -Shell`): `/opt/zephyr-sdk-*/gnu/arm-zephyr-eabi/bin/arm-zephyr-eabi-addr2line -f -p -e out/elf/rethink_t420-rethink-usb-shell-0007a2c4.elf 0x0002a1b3`. Builds without the shell keep no record, but a fatal error reboots them at once (`CONFIG_RESET_ON_FATAL_ERROR`, set in `rethink_common/Kconfig.defconfig`) instead of halting until the watchdog. `diag crash` and `diag stall` test both records. `kernel thread stacks` shows how much of each thread's stack was ever used. `ble log clear` empties the event list. The same events appear in the log as `rethink_ble`.
+
+## Errors on the LEDs
+
+The RGB LED blinks red and the four white LEDs show the error's number in binary: LED 1 counts 1, LED 2 counts 2, LED 3 counts 4, LED 4 counts 8. Several errors follow each other, each for 1 s with 1 s of dark. They show for 15 s after an error occurs (`CONFIG_RETHINK_CB_LEDS_ERROR_S`) and again after plugging in USB. `leds stat` lists the standing ones by name, `leds error <1-15> [0|1]` sets or clears one to try the display.
+
+| Number | White LEDs | Meaning | Goes away |
+| --- | --- | --- | --- |
+| 1 | 1 | Adapter board not found at boot: its I2C expander didn't answer | At a boot with the adapter |
+| 2 | 2 | Adapter board stopped answering: 5 I2C transfers failed in a row | When it answers again |
+| 3 | 1, 2 | Pointing stick doesn't answer: cable, supply jumpers, or no stick | When it starts: Fn+F8 tries again |
+| 4 | 3 | Pointing stick failed its self-test | As 3 |
+| 5 | 1, 3 | Pointing stick left off: its last switch-on reset the board (weak battery) | With USB power, or Fn+F8 |
+| 6 | 2, 3 | A matrix row stays low after its column is released: shorted | At the next boot |
+| 7 | 1, 2, 3 | Restarted after a crash or a hang (`ble log` has the record) | At the next boot |
+| 8 | 4 | The keyboard had switched itself off after resets in a row on battery | At the next boot |
+| 9 | 1, 4 | Charger error (the nPM1300's error register, `leds stat`) | When the charger clears it |
