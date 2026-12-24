@@ -33,11 +33,11 @@ On the white LEDs, a second or less: the two middle ones for the pointing stick,
 
 | Key | LEDs |
 | --- | --- |
-| Stick on | Middle two rise while it starts, then blink; an error number if it doesn't start |
+| Stick on | Middle two rise while it starts, then blink once; an error number if it doesn't start |
 | Stick off | Middle two blink, then dim |
 | Recalibrate | Middle two pulse, then green with them; two red blinks if it failed |
 | Middle button scrolls | 2, 3, 2, 3 in turn |
 | Middle button plain | 2, 3, then both for a moment |
 | Press-to-select | Middle two flash: twice for on, once for off |
 | Backlight | A bar moves from the old level to the new one; nothing if the backlight is locked |
-| Embedded keypad on / off | Outer two rise, then blink / blink, then dim |
+| Embedded keypad on / off | Outer two rise, then blink once / blink, then dim |

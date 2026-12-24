@@ -88,8 +88,7 @@ LOG_MODULE_REGISTER(rethink_cb_leds, CONFIG_ZMK_LOG_LEVEL);
 #define POLL_MS 1000
 #define FADE_MS 300
 #define BATTERY_SHOW_MS 3000
-// Quick, as a host is often back within a second
-#define PULSE_MS 600
+#define PULSE_MS 1600
 #define CHARGE_BREATHE_MS 3000
 #define PAIR_BLINK_MS 250
 #define LOW_FLASH_MS 100
@@ -159,14 +158,15 @@ struct step {
 
 #define MIDDLE (BIT(LED_W2) | BIT(LED_W3))
 #define OUTER (BIT(LED_W1) | BIT(LED_W4))
-#define RISE_THEN_BLINK(leds)                                                                      \
-    {300, 0, 255, leds}, {100, 0, 0, leds}, {150, 255, 255, leds}, {250, 255, 0, leds}
+// On: a slow rise, then one blink that ends sharply. Off is what fades out, so
+// the two can't be mistaken for each other.
+#define RISE(leds) {600, 0, 255, leds}
+#define BLINK_ONCE(leds) {120, 0, 0, leds}, {250, 255, 255, leds}
 #define BLINK_THEN_DIM(leds) {120, 255, 255, leds}, {100, 0, 0, leds}, {600, 255, 0, leds}
 
 // The stick takes 0.3-0.9 s to start: rises meanwhile, blinks once it runs
-static const struct step stick_start[] = {{600, 0, 255, MIDDLE}};
-static const struct step stick_on[] = {
-    {100, 0, 0, MIDDLE}, {150, 255, 255, MIDDLE}, {100, 0, 0, MIDDLE}, {250, 255, 0, MIDDLE}};
+static const struct step stick_start[] = {RISE(MIDDLE)};
+static const struct step stick_on[] = {BLINK_ONCE(MIDDLE)};
 static const struct step stick_off[] = {BLINK_THEN_DIM(MIDDLE)};
 static const struct step recal[] = {{200, 0, 255, MIDDLE}, {200, 255, 0, MIDDLE}};
 static const struct step recal_ok[] = {{300, 255, 255, MIDDLE | BIT(LED_G)},
@@ -187,7 +187,7 @@ static const struct step plain[] = {{150, 255, 255, BIT(LED_W2)},
 static const struct step tap_on[] = {
     {80, 255, 255, MIDDLE}, {120, 0, 0, MIDDLE}, {80, 255, 255, MIDDLE}};
 static const struct step tap_off[] = {{80, 255, 255, MIDDLE}};
-static const struct step keypad_on[] = {RISE_THEN_BLINK(OUTER)};
+static const struct step keypad_on[] = {RISE(OUTER), BLINK_ONCE(OUTER)};
 static const struct step keypad_off[] = {BLINK_THEN_DIM(OUTER)};
 
 enum anim_end {
