@@ -34,6 +34,7 @@ LOG_MODULE_DECLARE(zmk, CONFIG_ZMK_LOG_LEVEL);
 
 #define TAP_WINDOW K_MSEC(CONFIG_RETHINK_PAIRING_BUTTON_TAP_WINDOW_MS)
 #define HOLD_TIME K_MSEC(CONFIG_RETHINK_PAIRING_BUTTON_HOLD_MS)
+#define RESET_TIME K_MSEC(CONFIG_RETHINK_PAIRING_BUTTON_RESET_MS)
 #define RECOVERY_TIME                                                                              \
     K_MSEC(CONFIG_RETHINK_PAIRING_BUTTON_RECOVERY_MS - CONFIG_RETHINK_PAIRING_BUTTON_HOLD_MS)
 
@@ -132,11 +133,10 @@ ZMK_SUBSCRIPTION(rethink_pairing_button_usb, zmk_usb_conn_state_changed);
 static void hold(struct k_work *work) {
     taps = 0;
     held = true;
-    LOG_INF("Pairing button held: release to clear profile %d%s", zmk_ble_active_profile_index(),
-            CONFIG_RETHINK_PAIRING_BUTTON_RECOVERY_MS ? ", keep holding with USB plugged in for the bootloader"
-                                                      : "");
+    LOG_INF("Pairing button held: release to clear profile %d", zmk_ble_active_profile_index());
 
     if (CONFIG_RETHINK_PAIRING_BUTTON_RECOVERY_MS) {
+        LOG_INF("Keep holding with USB plugged in for the bootloader");
         k_work_schedule(&recovery_work, RECOVERY_TIME);
     }
 }
@@ -245,7 +245,7 @@ static int position_listener(const zmk_event_t *eh) {
     if (ev->position == KEYMAP_KEY || ev->position == SETTINGS_KEY) {
         reset_key = ev->position;
         // Off the system work queue: flash writes, one per key changed
-        k_work_schedule_for_queue(zmk_workqueue_lowprio_work_q(), &reset_work, HOLD_TIME);
+        k_work_schedule_for_queue(zmk_workqueue_lowprio_work_q(), &reset_work, RESET_TIME);
     }
     return ZMK_EV_EVENT_HANDLED;
 }

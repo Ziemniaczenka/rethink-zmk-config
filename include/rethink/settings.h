@@ -50,11 +50,17 @@ struct rethink_setting {
     int32_t def;
     int32_t min;
     int32_t max;
+    // What a CHOICE can be; for an INT, names of some values
+    // (RETHINK_SETTING_ZERO_IS)
     const struct rethink_setting_choice *choices;
     uint8_t choices_count;
     // For the few who know what it does: Studio folds these away
     bool advanced;
 };
+
+// An INT whose 0 means something else than none of its unit: "Never", "Off"
+#define RETHINK_SETTING_ZERO_IS(_label)                                                            \
+    .choices = (const struct rethink_setting_choice[]){{0, _label}}, .choices_count = 1
 
 struct rethink_setting_state {
     atomic_t value;
@@ -77,6 +83,7 @@ struct rethink_settings_group {
     void (*changed)(size_t setting);
 };
 
+// The page shows the groups in the order of their _id, so these have a number
 #define RETHINK_SETTINGS_GROUP_DEFINE(_id, _key, _name, _settings, _changed)                       \
     static struct rethink_setting_state _id##_states[ARRAY_SIZE(_settings)];                       \
     const STRUCT_SECTION_ITERABLE(rethink_settings_group, _id) = {                                 \

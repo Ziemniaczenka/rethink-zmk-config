@@ -1,6 +1,39 @@
 # Settings
 
-Settings that change while the keyboard runs, on the Settings page of [ReThink's Studio](studio.md#rethinks-studio). So far the pointing stick's; Kconfig still gives every default ([configuration](configuration.md)).
+Settings that change while the keyboard runs, on the Settings page of [ReThink's Studio](studio.md#rethinks-studio).
+
+## The settings
+
+A keyboard shows those of its own parts. The defaults come from Kconfig ([configuration](configuration.md)) or the driver's table. *Advanced* ones are folded away.
+
+| Group | Setting | Default | Range |
+| --- | --- | --- | --- |
+| Pointing stick | Report rate on battery, with USB power | 80, 100 /s | 10-200 |
+| | Sensitivity | 192 | 0-255, 128 is the stick's own |
+| | Top speed (IBM sticks) | 150 | 0-255 |
+| | Press to select | off | |
+| | Middle button scrolls | on | |
+| | Scrolling slowness | 20 | 1-255 |
+| | Off when unused | 10 min | 0 (never) to 240 |
+| | *Negative inertia, drift correction (IBM sticks), reset after power-on, sideways dead zone, slower while still* | | |
+| Keys | Debounce, pressing and letting go: longer for a worn key that types twice | 5 ms | 1-50 |
+| Backlight | Brightness, of the brightest step the firmware allows | 100 % | 10-100 |
+| | Off when unused, on battery | 30 s | 0 (never) to 600 |
+| | Off when unused, with USB power | never | 0 (never) to 600 |
+| | Remember after switching off | off | |
+| | *Fading* | 250 ms | 0-2000 |
+| Status LEDs | Brightness of the white ones, of the RGB one | 80 % | 0-100 |
+| | On or off: switching on, switching off, plugging in USB, stick keys, embedded keypad, backlight level, charging, charged, low battery, connected | on | |
+| | Connecting, at most | 10 s | 0 (off) to 60 |
+| | Profile, once connected | 3 s | 0 (off) to 30 |
+| | Battery level key | 3 s | 1-30 |
+| | *Error numbers* | 15 s | 0 (off) to 120 |
+| | *Low battery under* | 3500 mV | 3300-4000 |
+| Keyboard LEDs | Lock LEDs | on | |
+| | Off when unused, on battery | 180 s | 0 (never) to 1800 |
+| Power | Sleep when unused, on battery | 30 min | 0 (never) to 240 |
+
+A change of a status LED shows itself once: the new brightness, or the animation switched on. The blinking after a [reset with the pairing button](../README.md#switch-and-pairing-button) can't be switched off.
 
 ## How it is built
 
@@ -23,14 +56,15 @@ Settings that change while the keyboard runs, on the Settings page of [ReThink's
 One entry in the driver's table, and read it with `rethink_setting_get()` where it is used:
 
 ```c
-[MY_SETTING] = {.key = "sleep_min", .name = "Sleep after", .unit = "min",
-                .help = "Unused on battery this long, the keyboard switches off.",
-                .def = CONFIG_RETHINK_IDLE_SLEEP_MIN, .max = 1440},
+[SET_SLEEP_MIN] = {.key = "sleep_min", .name = "Sleep when unused", .unit = "min",
+                   .help = "On battery. Any key wakes the keyboard, but isn't typed.",
+                   .def = CONFIG_RETHINK_IDLE_SLEEP_MIN, .max = 240,
+                   RETHINK_SETTING_ZERO_IS("Never")},
 ```
 
-A driver's first setting also needs `select RETHINK_SETTINGS` and `RETHINK_SETTINGS_GROUP_DEFINE(id, "key", "Name", table, changed)`; `changed` (or `NULL`) is called when a value changes. The keys are the names in flash (`rethink/<group>/<setting>`): don't rename them once released. `.advanced` folds a setting away.
+A driver's first setting also needs `select RETHINK_SETTINGS` and `RETHINK_SETTINGS_GROUP_DEFINE(id, "key", "Name", table, changed)`; `changed` (or `NULL`) is called when a value changes, but not for those loaded at a start: a timer started before that needs a look at them then (`src/idle_timer.c`). The page shows the groups in the order of their `id`, hence its number. The keys are the names in flash (`rethink/<group>/<setting>`): don't rename them once released. `.advanced` folds a setting away.
 
-Not for: hardware options (`config/rethink.conf`; a wrong one can drive a pin against a jumper), and limits that protect the cell or the board.
+Not for: hardware options (`config/rethink.conf`; a wrong one can drive a pin against a jumper), and limits that protect the cell or the board (the voltages at which the backlight and the keyboard switch off, the backlight's highest duty cycle), nor the pairing button's times, the way out of a wrong setting.
 
 ## Towards ZMK
 

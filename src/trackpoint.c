@@ -115,8 +115,6 @@ BUILD_ASSERT(DT_NUM_INST_STATUS_OKAY(DT_DRV_COMPAT) == 1, "Exactly one rethink,t
 #define RECALIBRATE_TIMEOUT K_MSEC(1000)
 #define RECALIBRATE_MS 350
 
-#define IDLE_OFF_MS (CONFIG_RETHINK_TRACKPOINT_IDLE_OFF_MIN * 60 * 1000)
-
 #define PS2_ACK 0xfa
 #define PS2_RESEND 0xfe
 #define PS2_RESET 0xff
@@ -137,8 +135,6 @@ BUILD_ASSERT(DT_NUM_INST_STATUS_OKAY(DT_DRV_COMPAT) == 1, "Exactly one rethink,t
 // Press-to-select: a bit of flag byte 2C
 #define TP_PTS_FLAGS 0x2c
 #define TP_PTS_BIT 0x01
-
-// Settings are saved this long after the last change
 
 // Report rates (F3 XX)
 static const struct rethink_setting_choice rates[] = {{10}, {20}, {40}, {60}, {80}, {100}, {200}};
@@ -301,14 +297,30 @@ static const struct rethink_setting infos[] = {
                                      .max = 127,
                                      .advanced = true},
 #endif
+    [RETHINK_TP_IDLE_OFF_MIN] = {.key = "idle_off_min",
+                                 .name = "Off when unused",
+                                 .help = "Neither the stick nor a key used. The next key starts "
+                                         "it again.",
+                                 .unit = "min",
+                                 .def = CONFIG_RETHINK_TRACKPOINT_IDLE_OFF_MIN,
+                                 .max = 240,
+                                 RETHINK_SETTING_ZERO_IS("Never")},
+    [RETHINK_TP_SLOW_IDLE] = {.key = "slow_idle",
+                              .name = "Slower while still",
+                              .help = "80 reports a second until it moves again. Saves 1-2 mA at "
+                                      "60, 100 and 200.",
+                              .type = RETHINK_SETTING_BOOL,
+                              .def = IS_ENABLED(CONFIG_RETHINK_TRACKPOINT_SLOW_IDLE),
+                              .max = 1,
+                              .advanced = true},
 };
 BUILD_ASSERT(ARRAY_SIZE(infos) == RETHINK_TP_SETTINGS);
 
 static void setting_changed(size_t s);
 
-RETHINK_SETTINGS_GROUP_DEFINE(rethink_settings_tp, "tp", "Pointing stick", infos, setting_changed);
+RETHINK_SETTINGS_GROUP_DEFINE(rethink_settings_1_tp, "tp", "Pointing stick", infos, setting_changed);
 
-static int setting(enum rethink_tp_setting s) { return rethink_setting_get(&rethink_settings_tp, s); }
+static int setting(enum rethink_tp_setting s) { return rethink_setting_get(&rethink_settings_1_tp, s); }
 
 // The stick's settings in its RAM, with its power-on values
 static const struct {
@@ -934,7 +946,7 @@ static enum rethink_tp_setting rate_setting(void) {
 // A rate that measures the force more than 80 times a second drops to 80/s
 // while the stick is still
 static bool slow_idle(void) {
-    return IS_ENABLED(CONFIG_RETHINK_TRACKPOINT_SLOW_IDLE) &&
+    return setting(RETHINK_TP_SLOW_IDLE) &&
            conversions(setting(rate_setting())) > conversions(IDLE_RATE);
 }
 
@@ -1209,21 +1221,23 @@ static int all_loaded(void) {
 SETTINGS_STATIC_HANDLER_DEFINE(rethink_tp, "rethink/tp/guard", NULL, guard_load, all_loaded, NULL);
 #endif
 
-// The stick's own while pointing: the thread writes them to it
+// The thread writes the stick's own to it while pointing, and waits anew for
+// the others
 static void setting_changed(size_t s) {
     if (stick_setting(s)) {
         atomic_set(&stick_changed, 1);
     }
-    if (s == RETHINK_TP_RATE || s == RETHINK_TP_RATE_USB || stick_setting(s)) {
+    if (s == RETHINK_TP_RATE || s == RETHINK_TP_RATE_USB || s == RETHINK_TP_IDLE_OFF_MIN ||
+        s == RETHINK_TP_SLOW_IDLE || stick_setting(s)) {
         post_request(REQ_CONFIG);
     }
 }
 
 int rethink_tp_setting_set(enum rethink_tp_setting s, int value) {
-    return rethink_setting_set(&rethink_settings_tp, s, value, RETHINK_SETTING_KEEP);
+    return rethink_setting_set(&rethink_settings_1_tp, s, value, RETHINK_SETTING_KEEP);
 }
 
-void rethink_tp_settings_reset(void) { rethink_settings_reset(&rethink_settings_tp); }
+void rethink_tp_settings_reset(void) { rethink_settings_reset(&rethink_settings_1_tp); }
 
 // One step along rates[] for the rate in effect, stopping at either end
 static int rate_step(int step) {
@@ -1448,13 +1462,15 @@ static void carry_out(atomic_val_t req) {
 
 // Milliseconds until the idle power-off is due (0: now), -1 for none
 static int32_t idle_left_ms(void) {
-    if (IDLE_OFF_MS == 0 || !pointing) {
+    int32_t off_ms = setting(RETHINK_TP_IDLE_OFF_MIN) * 60 * 1000;
+
+    if (off_ms == 0 || !pointing) {
         return -1;
     }
 
     int32_t unused = k_uptime_get_32() - (uint32_t)atomic_get(&last_use);
 
-    return MAX(IDLE_OFF_MS - unused, 0);
+    return MAX(off_ms - unused, 0);
 }
 
 // Milliseconds until the rate drops for the stick being still, -1 for never
@@ -1556,18 +1572,16 @@ static void tp_thread(void *p1, void *p2, void *p3) {
 
         if (idle_left_ms() == 0) {
             LOG_INF("Unused for %d min: pointing stick off until a key is pressed",
-                    CONFIG_RETHINK_TRACKPOINT_IDLE_OFF_MIN);
+                    setting(RETHINK_TP_IDLE_OFF_MIN));
             rethink_tp_power_off();
             atomic_set(&idle_off, 1);
         }
     }
 }
 
-#if IDLE_OFF_MS > 0 || IS_ENABLED(CONFIG_ZMK_USB)
 // Key presses count as use, and wake a stick powered off for lack of it.
 // USB power coming or going may change the rate.
 static int tp_listener(const zmk_event_t *eh) {
-#if IDLE_OFF_MS > 0
     const struct zmk_position_state_changed *ev = as_zmk_position_state_changed(eh);
 
     if (ev && ev->state) {
@@ -1576,7 +1590,6 @@ static int tp_listener(const zmk_event_t *eh) {
             rethink_tp_request(REQ_WAKE);
         }
     }
-#endif
 #if IS_ENABLED(CONFIG_ZMK_USB)
     if (as_zmk_usb_conn_state_changed(eh)) {
         post_request(REQ_CONFIG);
@@ -1586,12 +1599,9 @@ static int tp_listener(const zmk_event_t *eh) {
 }
 
 ZMK_LISTENER(rethink_trackpoint, tp_listener);
-#if IDLE_OFF_MS > 0
 ZMK_SUBSCRIPTION(rethink_trackpoint, zmk_position_state_changed);
-#endif
 #if IS_ENABLED(CONFIG_ZMK_USB)
 ZMK_SUBSCRIPTION(rethink_trackpoint, zmk_usb_conn_state_changed);
-#endif
 #endif
 
 K_THREAD_DEFINE(rethink_tp_thread, CONFIG_RETHINK_TRACKPOINT_THREAD_STACK_SIZE, tp_thread, NULL,

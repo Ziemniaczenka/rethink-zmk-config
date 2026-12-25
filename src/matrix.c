@@ -32,6 +32,8 @@
 
 #include <zmk/debounce.h>
 
+#include <rethink/settings.h>
+
 LOG_MODULE_REGISTER(rethink_matrix, CONFIG_RETHINK_MATRIX_LOG_LEVEL);
 
 BUILD_ASSERT(DT_NUM_INST_STATUS_OKAY(DT_DRV_COMPAT) == 1, "Exactly one rethink,matrix node");
@@ -104,10 +106,28 @@ static struct gpio_callback int_cb;
 static struct zmk_debounce_state direct_state[DIRECT];
 #endif
 
-static const struct zmk_debounce_config debounce_config = {
-    .debounce_press_ms = DT_INST_PROP(0, debounce_press_ms),
-    .debounce_release_ms = DT_INST_PROP(0, debounce_release_ms),
+enum { SET_PRESS_MS, SET_RELEASE_MS };
+
+#define DEBOUNCE_LIMITS .unit = "ms", .min = 1, .max = 50
+
+static const struct rethink_setting infos[] = {
+    [SET_PRESS_MS] = {.key = "press_ms",
+                      .name = "Debounce, pressing",
+                      .help = "A key counts once its contact holds this long. Longer for a worn "
+                              "key that types twice.",
+                      DEBOUNCE_LIMITS,
+                      .def = DT_INST_PROP(0, debounce_press_ms)},
+    [SET_RELEASE_MS] = {.key = "release_ms",
+                        .name = "Debounce, letting go",
+                        .help = "Longer for a key that types twice while held.",
+                        DEBOUNCE_LIMITS,
+                        .def = DT_INST_PROP(0, debounce_release_ms)},
 };
+
+RETHINK_SETTINGS_GROUP_DEFINE(rethink_settings_2_keys, "keys", "Keys", infos, NULL);
+
+// The settings, as of this scan
+static struct zmk_debounce_config debounce_config;
 
 BUILD_ASSERT(DT_INST_PROP(0, debounce_press_ms) <= DEBOUNCE_COUNTER_MAX);
 BUILD_ASSERT(DT_INST_PROP(0, debounce_release_ms) <= DEBOUNCE_COUNTER_MAX);
@@ -321,6 +341,9 @@ static void scan(void) {
     bool keep_scanning = false;
 
     ARG_UNUSED(exp);
+    debounce_config.debounce_press_ms = rethink_setting_get(&rethink_settings_2_keys, SET_PRESS_MS);
+    debounce_config.debounce_release_ms =
+        rethink_setting_get(&rethink_settings_2_keys, SET_RELEASE_MS);
 
 #if EXP_COLS
     if (exp && exp_cols_waiting) {

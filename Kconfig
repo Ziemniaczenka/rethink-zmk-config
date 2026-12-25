@@ -171,6 +171,14 @@ config RETHINK_PAIRING_BUTTON
 	  Reads Framework's pairing_button gpio-keys node, outside the key
 	  matrix.
 
+config RETHINK_PAIRING_BUTTON_RESET_MS
+	int "Hold time with Esc or Delete for the stock keymap or settings (ms)"
+	default 7000
+	depends on RETHINK_PAIRING_BUTTON
+	help
+	  Both keys, together, for this long. Longer than anything held by
+	  mistake: what it deletes doesn't come back.
+
 config RETHINK_PAIRING_BUTTON_HOLD_MS
 	int "Hold time to clear the active profile (ms)"
 	default 3000
@@ -217,6 +225,7 @@ config RETHINK_CB_LEDS
 	depends on $(dt_nodelabel_enabled,pwm_led_r)
 	depends on !FRAMEWORK_CB_STATUS_LED
 	select PWM
+	select RETHINK_SETTINGS
 	help
 	  One manager for the white LEDs (PWM20) and the RGB LED (PWM21),
 	  dimmed by PWM. By priority: feedback to keys (pointing stick,
@@ -225,32 +234,35 @@ config RETHINK_CB_LEDS
 	  start, on plugging in USB or &cbl CBL_BATTERY), connecting (the profile's LED pulsing,
 	  blinking while unpaired), the profile and blue after connecting.
 	  Replaces framework-cb's FRAMEWORK_CB_STATUS_LED, which the rethink
-	  shields default to n. See src/cb_leds.c.
+	  shields default to n. See src/cb_leds.c. Each part has a switch of
+	  its own in the settings (docs/settings.md).
 
 if RETHINK_CB_LEDS
 
 config RETHINK_CB_LEDS_WHITE_BRIGHTNESS
 	int "White LEDs' brightness (% duty at full)"
 	default 80
-	range 1 100
+	range 0 100
 
 config RETHINK_CB_LEDS_RGB_BRIGHTNESS
 	int "RGB LED's brightness (% duty at full)"
 	default 80
-	range 1 100
+	range 0 100
 
-config RETHINK_CB_LEDS_PROFILE_MS
-	int "Time the profile (and blue, when connected) shows (ms)"
-	default 3000
+config RETHINK_CB_LEDS_PROFILE_S
+	int "Time the profile (and blue, when connected) shows (s, 0: never)"
+	default 3
+	range 0 30
 
-config RETHINK_CB_LEDS_CONNECTING_MS
-	int "Longest connecting animation (ms)"
-	default 10000
+config RETHINK_CB_LEDS_CONNECTING_S
+	int "Longest connecting animation (s, 0: none)"
+	default 10
+	range 0 60
 
 config RETHINK_CB_LEDS_ERROR_S
-	int "Time an error number shows (s)"
+	int "Time an error number shows (s, 0: never)"
 	default 15
-	range 1 3600
+	range 0 120
 	help
 	  After the error occurs, and again after plugging in USB. Longer
 	  hides the other LED states behind a standing error.
@@ -258,6 +270,7 @@ config RETHINK_CB_LEDS_ERROR_S
 config RETHINK_CB_LEDS_LOW_BATTERY_MV
 	int "Red flash every 5 s on battery under this (mV, 0: never)"
 	default 3500
+	range 0 4000
 	help
 	  Three readings in a row (10 s apart) under it switch the warning on,
 	  three 100 mV over it or USB power switch it off. The keyboard powers
@@ -277,6 +290,7 @@ config RETHINK_POWER
 	select INPUT_GPIO_KEYS
 	select POWEROFF
 	select PM_DEVICE
+	select RETHINK_SETTINGS
 	help
 	  rethink_power_off(): System OFF with the stick, the adapter, the
 	  backlight and the LEDs off. USB power always wakes the board. Used by
@@ -377,7 +391,7 @@ config RETHINK_RESET_LOOP_OFF
 config RETHINK_IDLE_SLEEP_MIN
 	int "Minutes unused on battery before sleeping (0 = never)"
 	default 30
-	range 0 1440
+	range 0 240
 	help
 	  No input from the keys, the stick or the buttons for this long,
 	  without USB power: System OFF. A key press (the idle matrix stays
@@ -411,6 +425,7 @@ config RETHINK_ADAPTER
 	select I2C
 	select GPIO
 	select REGULATOR
+	select RETHINK_SETTINGS if ZMK_HID_INDICATORS
 	help
 	  Probes the adapter's PCAL6416A and drives its status LED, charge
 	  pump and boost pins. Without the adapter it logs a warning and
@@ -430,6 +445,7 @@ config RETHINK_ADAPTER_LED_SELFTEST
 config RETHINK_LOCK_LEDS_IDLE_OFF_S
 	int "Lock LEDs off after this long unused on battery (s, 0 = never)"
 	default 180
+	range 0 1800
 	depends on ZMK_HID_INDICATORS
 	help
 	  A lit Caps Lock or Num Lock LED draws 1.7-3.4 mA on the keyboards
@@ -464,6 +480,7 @@ config RETHINK_MATRIX
 	select GPIO
 	select PM_DEVICE
 	select ZMK_DEBOUNCE
+	select RETHINK_SETTINGS
 	help
 	  The rethink,matrix input device: ZMK's GPIO matrix plus columns and
 	  direct keys on the adapter's expander and ghost-key blocking.
@@ -499,7 +516,7 @@ if RETHINK_TRACKPOINT
 config RETHINK_TRACKPOINT_IDLE_OFF_MIN
 	int "Minutes unused before the stick is powered off"
 	default 10
-	range 0 1440
+	range 0 240
 	help
 	  Neither the stick nor a key used for this long: the stick is powered
 	  off (about 19 mA from the battery with a 5 V T420 stick). The next
@@ -760,6 +777,7 @@ config RETHINK_BACKLIGHT
 	select PWM
 	select GPIO
 	select REGULATOR
+	select RETHINK_SETTINGS
 
 if RETHINK_BACKLIGHT
 
@@ -774,6 +792,7 @@ config RETHINK_BACKLIGHT_TAP_UNLOCK
 config RETHINK_BACKLIGHT_IDLE_OFF_S
 	int "Backlight off after this long unused on battery (s, 0 = never)"
 	default 30
+	range 0 600
 	help
 	  Without a key, the stick or a button for this long, the backlight
 	  goes off; the next one lights it again at its step.
@@ -781,6 +800,7 @@ config RETHINK_BACKLIGHT_IDLE_OFF_S
 config RETHINK_BACKLIGHT_USB_IDLE_OFF_S
 	int "Backlight off after this long unused on USB power (s, 0 = never)"
 	default 0
+	range 0 600
 	help
 	  As RETHINK_BACKLIGHT_IDLE_OFF_S, while USB power is present.
 

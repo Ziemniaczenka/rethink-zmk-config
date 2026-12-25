@@ -20,7 +20,7 @@
 
 - What every key does on each layer, Fn and the embedded keypad included; the layers' names and order; two spare layers.
 - Besides ZMK's own behaviors, it offers "Pointing Stick" (on/off, recalibrate, press-to-select, what the middle button does, report rate) and "Status LEDs" (battery level). Fn+F8 with its modifiers is "Stick Key", followed by what each does.
-- Settings such as the stick's speed: only in [ReThink's Studio](#rethinks-studio).
+- Settings, such as the stick's speed or the LEDs: only in [ReThink's Studio](#rethinks-studio).
 
 The picture shows ISO and ANSI at once, as one firmware runs both: the ISO keyboard's `\` and `#` take a part of the ANSI keyboard's left Shift and Enter. Keys your keyboard lacks do nothing.
 
@@ -28,7 +28,7 @@ The picture shows ISO and ANSI at once, as one firmware runs both: the ISO keybo
 
 `rethink-studio`, next to this repository, is a fork of ZMK Studio. Connecting and remapping work the same; it adds:
 
-- A Settings page: the pointing stick's speed, sensitivity, report rates and scrolling ([more](settings.md)). In effect at once, kept with Save, like the keymap. Needs firmware from 2026-12-25 or later.
+- A Settings page: the pointing stick, the backlight, the LEDs, when things switch off when unused, and the keys' debounce ([all of them](settings.md#the-settings)). In effect at once, kept with Save, like the keymap. Needs firmware from 2026-12-25 or later.
 - What a key does with Ctrl, Alt or Shift held, one per line below the keyboard, for keys the keymap gives several actions (Fn+F8). To see only: they are set in the keymap file. Needs firmware from 2026-12-25 or later.
 - Names on all keys, also the layer, stick and media ones.
 - Firefox and Zen: zmk.studio's keys have no width there, so only their letters show and can't be clicked.
@@ -37,7 +37,7 @@ It isn't online yet. With [Node.js](https://nodejs.org/), in its folder: `npm ci
 
 ## Locked out
 
-A keymap without the unlock key can't be changed back in Studio. Hold the Control Board's pairing button and Esc together for 3 s: the stock keymap is back when all LEDs blink three times. The pairing button and Delete do the same for the settings. Both go by the keys' places, whatever the keymap has there, and leave the Bluetooth pairings alone.
+A keymap without the unlock key can't be changed back in Studio. Hold the Control Board's pairing button and Esc together for 7 s: the stock keymap is back when all LEDs blink three times. The pairing button and Delete do the same for the settings. Both go by the keys' places, whatever the keymap has there, and leave the Bluetooth pairings alone.
 
 ## After a firmware update
 

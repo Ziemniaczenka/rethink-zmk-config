@@ -12,6 +12,10 @@
 #include <zephyr/spinlock.h>
 #include <zephyr/sys/slist.h>
 
+#if IS_ENABLED(CONFIG_SETTINGS)
+#include <zephyr/settings/settings.h>
+#endif
+
 #include <rethink/idle_timer.h>
 
 #if IS_ENABLED(CONFIG_ZMK_USB)
@@ -34,9 +38,9 @@ static bool usb_powered(void) {
 static void check(struct k_work *work) {
     struct k_work_delayable *dwork = k_work_delayable_from_work(work);
     struct rethink_idle_timer *t = CONTAINER_OF(dwork, struct rethink_idle_timer, check);
-    uint32_t timeout = usb_powered() ? t->usb_ms : t->battery_ms;
+    uint32_t timeout = t->timeout_ms(usb_powered());
 
-    // Never: a USB change or the next input checks again
+    // Never: a USB change or a new time checks again
     if (timeout == 0) {
         return;
     }
@@ -109,6 +113,22 @@ static int usb_listener(const zmk_event_t *eh) {
 ZMK_LISTENER(rethink_idle_timer, usb_listener);
 ZMK_SUBSCRIPTION(rethink_idle_timer, zmk_usb_conn_state_changed);
 #endif
+
+#if IS_ENABLED(CONFIG_SETTINGS)
+// The saved settings may hold other times than the ones started with
+static int settings_loaded(void) {
+    note_use(true);
+    return 0;
+}
+
+SETTINGS_STATIC_HANDLER_DEFINE(rethink_idle_timer, "rethink_idle_timer", NULL, NULL,
+                               settings_loaded, NULL);
+#endif
+
+void rethink_idle_timer_restart(struct rethink_idle_timer *t) {
+    atomic_set(&t->last_use, k_uptime_get_32());
+    k_work_submit(&t->wake);
+}
 
 void rethink_idle_timer_start(struct rethink_idle_timer *t) {
     k_work_init_delayable(&t->check, check);

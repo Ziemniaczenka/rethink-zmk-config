@@ -14,7 +14,7 @@
 //   voltage comes from the zmk,battery device (framework-cb's fuel gauge),
 //   not the level, which depends on the battery model.
 // - Unused: on battery, no input from any device (keys, the stick, the
-//   buttons) for CONFIG_RETHINK_IDLE_SLEEP_MIN. A key, USB or the mode
+//   buttons) for the setting sleep_min. A key, USB or the mode
 //   switch wakes it; the key that wakes it isn't typed.
 // - Resets in a row on battery (CONFIG_RETHINK_RESET_LOOP_OFF): a cell too
 //   weak for the board (worn, cold, nearly empty) can reset it as it starts,
@@ -57,13 +57,13 @@
 #include <zephyr/kernel.h>
 #include <zephyr/logging/log.h>
 #include <zephyr/pm/device.h>
+#include <zephyr/settings/settings.h>
 #include <zephyr/shell/shell.h>
 #include <zephyr/sys/poweroff.h>
 
 #if defined(CONFIG_RETHINK_RESET_LOOP_OFF) && CONFIG_RETHINK_RESET_LOOP_OFF > 0
 #define RESET_LOOP CONFIG_RETHINK_RESET_LOOP_OFF
 #include <zephyr/drivers/mfd/npm13xx.h>
-#include <zephyr/settings/settings.h>
 #else
 #define RESET_LOOP 0
 #endif
@@ -74,6 +74,7 @@
 
 #include <rethink/cb_leds.h>
 #include <rethink/power.h>
+#include <rethink/settings.h>
 
 #if IS_ENABLED(CONFIG_RETHINK_PMIC)
 #include <rethink/pmic.h>
@@ -94,7 +95,6 @@
 LOG_MODULE_REGISTER(rethink_power, LOG_LEVEL_INF);
 
 #define LOW_MV CONFIG_RETHINK_LOW_BATTERY_OFF_MV
-#define SLEEP_MIN CONFIG_RETHINK_IDLE_SLEEP_MIN
 #define BUCK2_LOW_MV CONFIG_RETHINK_BUCK2_LOW_MV
 #define BUCK2_HIGH_MV CONFIG_RETHINK_BUCK2_HIGH_MV
 #if defined(CONFIG_RETHINK_BACKLIGHT_LOW_BATTERY_OFF_MV) && IS_ENABLED(CONFIG_RETHINK_BACKLIGHT)
@@ -463,9 +463,25 @@ static void battery_stop(void) { k_work_cancel_delayable(&battery_work); }
 static void battery_stop(void) {}
 #endif // BATTERY_CHECKS
 
-#if SLEEP_MIN > 0
-// "power sleep" changes it until the next reset
-static atomic_t sleep_min = ATOMIC_INIT(SLEEP_MIN);
+enum { SET_SLEEP_MIN };
+
+static const struct rethink_setting infos[] = {
+    [SET_SLEEP_MIN] = {.key = "sleep_min",
+                       .name = "Sleep when unused",
+                       .help = "On battery. Any key wakes the keyboard, but isn't typed; it "
+                               "connects again in about 2 seconds.",
+                       .unit = "min",
+                       .def = CONFIG_RETHINK_IDLE_SLEEP_MIN,
+                       .max = 240,
+                       RETHINK_SETTING_ZERO_IS("Never")},
+};
+
+static void sleep_changed(size_t s);
+
+RETHINK_SETTINGS_GROUP_DEFINE(rethink_settings_6_power, "power", "Power", infos, sleep_changed);
+
+static int sleep_min(void) { return rethink_setting_get(&rethink_settings_6_power, SET_SLEEP_MIN); }
+
 // Uptime (ms) of the last input, or of USB power going
 static atomic_t last_use;
 
@@ -473,7 +489,7 @@ static void note_use(void) { atomic_set(&last_use, k_uptime_get_32()); }
 
 static uint32_t unused_ms(void) { return k_uptime_get_32() - (uint32_t)atomic_get(&last_use); }
 
-static uint32_t sleep_ms(void) { return (uint32_t)atomic_get(&sleep_min) * 60U * 1000U; }
+static uint32_t sleep_ms(void) { return sleep_min() * 60U * 1000U; }
 
 static void sleep_check(struct k_work *work);
 static K_WORK_DELAYABLE_DEFINE(sleep_work, sleep_check);
@@ -491,7 +507,7 @@ static void sleep_check(struct k_work *work) {
     }
     if (unused >= sleep_ms()) {
         LOG_INF("Unused for %d min: sleeping. A key, USB or the mode switch wakes it.",
-                (int)atomic_get(&sleep_min));
+                sleep_min());
         rethink_power_off(RETHINK_WAKE_KEYS | RETHINK_WAKE_SWITCH);
     }
     k_work_schedule(&sleep_work, K_MSEC(sleep_ms() - unused));
@@ -501,15 +517,28 @@ static void sleep_check(struct k_work *work) {
 static void input_used(struct input_event *evt, void *user_data) { note_use(); }
 
 INPUT_CALLBACK_DEFINE(NULL, input_used, NULL);
-#endif // SLEEP_MIN > 0
 
-#if SLEEP_MIN > 0 || BATTERY_CHECKS
-static int usb_listener(const zmk_event_t *eh) {
-#if SLEEP_MIN > 0
-    // Unplugging USB starts the time unused afresh
+// The time unused starts afresh
+static void sleep_restart(void) {
     note_use();
     k_work_reschedule(&sleep_work, K_MSEC(sleep_ms()));
+}
+
+static void sleep_changed(size_t s) { sleep_restart(); }
+
+#if IS_ENABLED(CONFIG_SETTINGS)
+// The saved settings may hold another time than the one started with
+static int settings_loaded(void) {
+    sleep_restart();
+    return 0;
+}
+
+SETTINGS_STATIC_HANDLER_DEFINE(rethink_power, "rethink_power", NULL, NULL, settings_loaded, NULL);
 #endif
+
+static int usb_listener(const zmk_event_t *eh) {
+    // Unplugging USB
+    sleep_restart();
 #if BATTERY_CHECKS
     // Without USB, BUCK2 runs from the cell: its own voltage soon, not the
     // one measured while charging
@@ -520,17 +549,13 @@ static int usb_listener(const zmk_event_t *eh) {
 
 ZMK_LISTENER(rethink_power, usb_listener);
 ZMK_SUBSCRIPTION(rethink_power, zmk_usb_conn_state_changed);
-#endif
 
 static int power_init(void) {
 #if BATTERY_CHECKS
     // Early, for BUCK2's voltage after a reset
     k_work_schedule(&battery_work, K_SECONDS(1));
 #endif
-#if SLEEP_MIN > 0
-    note_use();
-    k_work_schedule(&sleep_work, K_MSEC(sleep_ms()));
-#endif
+    sleep_restart();
     return 0;
 }
 
@@ -580,14 +605,12 @@ static int cmd_stat(const struct shell *sh, size_t argc, char **argv) {
         shell_print(sh, "Before this start: %d resets in a row on battery", found.count);
     }
 #endif
-#if SLEEP_MIN > 0
-    if (atomic_get(&sleep_min)) {
+    if (sleep_min()) {
         shell_print(sh, "Unused for %u s; sleeps on battery after %d min", unused_ms() / 1000,
-                    (int)atomic_get(&sleep_min));
+                    sleep_min());
     } else {
         shell_print(sh, "Sleep when unused: off");
     }
-#endif
     return 0;
 }
 
@@ -644,21 +667,16 @@ static int cmd_buck2(const struct shell *sh, size_t argc, char **argv) {
 }
 #endif
 
-#if SLEEP_MIN > 0
 static int cmd_sleep(const struct shell *sh, size_t argc, char **argv) {
     long min = strtol(argv[1], NULL, 0);
 
-    if (min < 0 || min > 1440) {
-        shell_error(sh, "Expected 0-1440 minutes, 0 = never");
+    if (rethink_setting_set(&rethink_settings_6_power, SET_SLEEP_MIN, min, RETHINK_SETTING_TRY)) {
+        shell_error(sh, "Expected 0-240 minutes, 0 = never");
         return -EINVAL;
     }
-    atomic_set(&sleep_min, min);
-    note_use();
-    k_work_reschedule(&sleep_work, K_MSEC(min ? sleep_ms() : 0));
     shell_print(sh, "Sleeps on battery after %ld min unused until the next reset", min);
     return 0;
 }
-#endif
 
 static int cmd_off(const struct shell *sh, size_t argc, char **argv) {
     shell_print(sh, "Sleeping: a key, USB or the mode switch wakes it%s",
@@ -684,10 +702,8 @@ SHELL_STATIC_SUBCMD_SET_CREATE(
                   "reset; 0 0: leave it",
                   cmd_buck2, 3, 0),
 #endif
-#if SLEEP_MIN > 0
     SHELL_CMD_ARG(sleep, NULL, "<min>: sleep after this long unused until the next reset",
                   cmd_sleep, 2, 0),
-#endif
     SHELL_CMD(off, NULL, "Sleep now, as when unused", cmd_off), SHELL_SUBCMD_SET_END);
 
 SHELL_CMD_REGISTER(power, &power_cmds, "Power off: low battery, sleep when unused", NULL);

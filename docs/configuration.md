@@ -25,10 +25,13 @@ What a keyboard has (status LEDs, KBD_BL_DTCT pin, backlight) is set by its shie
 
 ## Kconfig options
 
+Those that are also a [setting](settings.md#the-settings) are only its default.
+
 | Option | Default | Description |
 | --- | --- | --- |
 | `CONFIG_RETHINK_PAIRING_BUTTON` | y | Pairing button: tap = next profile, hold = clear profile, triple tap = unlock backlight (hardware tester) |
 | `CONFIG_RETHINK_PAIRING_BUTTON_HOLD_MS` | 3000 | Hold time to clear (on release) |
+| `CONFIG_RETHINK_PAIRING_BUTTON_RESET_MS` | 7000 | Hold time with Esc or Delete for the stock keymap or settings |
 | `CONFIG_RETHINK_PAIRING_BUTTON_USB_RECOVERY` | y | Bootloader when the button is held while plugging in USB, also with a battery connected |
 | `CONFIG_RETHINK_PAIRING_BUTTON_RECOVERY_MS` | 10000 | Hold time to reboot into the bootloader with USB plugged in, 0 = off; without USB power a hold this long is ignored |
 | `CONFIG_RETHINK_SETTINGS_STUDIO` | y with Studio | The [settings](settings.md) in ReThink's Studio |
@@ -49,8 +52,8 @@ What a keyboard has (status LEDs, KBD_BL_DTCT pin, backlight) is set by its shie
 | `CONFIG_RETHINK_CB_LEDS` | y | Control Board LEDs over PWM: errors, low battery, charging, battery level, connecting, profile (src/cb_leds.c; replaces framework-cb's `CONFIG_FRAMEWORK_CB_STATUS_LED`, which the shields set to n) |
 | `CONFIG_RETHINK_CB_LEDS_WHITE_BRIGHTNESS` | 80 | White LEDs at full, % duty |
 | `CONFIG_RETHINK_CB_LEDS_RGB_BRIGHTNESS` | 80 | RGB LED at full, % duty |
-| `CONFIG_RETHINK_CB_LEDS_PROFILE_MS` | 3000 | How long the profile (and blue, when connected) shows |
-| `CONFIG_RETHINK_CB_LEDS_CONNECTING_MS` | 10000 | Longest connecting animation |
+| `CONFIG_RETHINK_CB_LEDS_PROFILE_S` | 3 | How long the profile (and blue, when connected) shows |
+| `CONFIG_RETHINK_CB_LEDS_CONNECTING_S` | 10 | Longest connecting animation |
 | `CONFIG_RETHINK_CB_LEDS_ERROR_S` | 15 | How long an [error number](diagnostics.md#errors-on-the-leds) shows, after it occurs and after plugging in USB |
 | `CONFIG_RETHINK_CB_LEDS_LOW_BATTERY_MV` | 3500 | Red flash every 5 s on battery under this |
 | `CONFIG_RETHINK_ADAPTER` | if `rethink,adapter-ctrl` in DT | Adapter bring-up, status LEDs, BOOST_EN, KBD_BL_DTCT |

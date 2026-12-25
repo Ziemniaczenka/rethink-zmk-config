@@ -13,7 +13,7 @@ Look the addresses up with the `.elf` of the build that wrote the record: the re
 
 ## Errors on the LEDs
 
-The RGB LED blinks red and the four white LEDs show the error's number in binary: LED 1 counts 1, LED 2 counts 2, LED 3 counts 4, LED 4 counts 8. Several errors follow each other, each for 1 s with 1 s of dark. They show for 15 s after an error occurs (`CONFIG_RETHINK_CB_LEDS_ERROR_S`) and again after plugging in USB. `leds stat` lists the standing ones by name, `leds error <1-15> [0|1]` sets or clears one to try the display.
+The RGB LED blinks red and the four white LEDs show the error's number in binary: LED 1 counts 1, LED 2 counts 2, LED 3 counts 4, LED 4 counts 8. Several errors follow each other, each for 1 s with 1 s of dark. They show for 15 s after an error occurs (a [setting](settings.md#the-settings)) and again after plugging in USB. `leds stat` lists the standing ones by name, `leds error <1-15> [0|1]` sets or clears one to try the display.
 
 | Number | White LEDs | Meaning | Goes away |
 | --- | --- | --- | --- |
@@ -29,7 +29,7 @@ The RGB LED blinks red and the four white LEDs show the error's number in binary
 
 ## Feedback to keys
 
-On the white LEDs, a second or less: the two middle ones for the pointing stick, the outer two for the embedded keypad; also for switching on and off and plugging in USB. `leds anim <n>` and `leds bar <from> <to>` show them from the shell.
+On the white LEDs, a second or less: the two middle ones for the pointing stick, the outer two for the embedded keypad; also for switching on and off and plugging in USB. The [settings](settings.md#the-settings) switch them off one by one. `leds anim <n>` and `leds bar <from> <to>` show them from the shell.
 
 | Key | LEDs |
 | --- | --- |

@@ -100,6 +100,7 @@ message Setting {
     // INT only
     sint32 min = 9;
     sint32 max = 10;
+    // CHOICE: what it can be. INT: names of some values, such as 0: "Never"
     repeated Choice choices = 11;
     // For the few who know what it does
     bool advanced = 12;

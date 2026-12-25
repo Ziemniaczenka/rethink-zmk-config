@@ -56,7 +56,7 @@ enum rethink_tp_held rethink_tp_held(void);
 // stick's thread; TP_TOG, the new rate, press-to-select and middle-button
 // scrolling (settings, so saved) are decided now. Returns at once, -EINVAL for
 // anything else. The thread also powers the stick off once neither it nor a
-// key was used for CONFIG_RETHINK_TRACKPOINT_IDLE_OFF_MIN; the next key press
+// key was used for the setting RETHINK_TP_IDLE_OFF_MIN; the next key press
 // starts it again.
 int rethink_tp_request(uint32_t cmd);
 
@@ -65,8 +65,7 @@ int rethink_tp_request(uint32_t cmd);
 // own to it after each start, and while pointing as they change.
 enum rethink_tp_setting {
     // Reports per second (PS/2 sample rate): 10, 20, 40, 60, 80, 100 or 200,
-    // on battery and with USB power. With CONFIG_RETHINK_TRACKPOINT_SLOW_IDLE
-    // 80/s while the stick is still.
+    // on battery and with USB power. With RETHINK_TP_SLOW_IDLE 80/s while the stick is still.
     RETHINK_TP_RATE,
     RETHINK_TP_RATE_USB,
     // The stick's: force scale (128 = x1.0)
@@ -88,6 +87,11 @@ enum rethink_tp_setting {
     RETHINK_TP_SCROLL_DIVISOR,
     RETHINK_TP_SCROLL_DEAD_ZONE,
 #endif
+    // Minutes with neither the stick nor a key used before it is powered off, 0
+    // for never
+    RETHINK_TP_IDLE_OFF_MIN,
+    // 80 reports a second while the stick is still (0 or 1)
+    RETHINK_TP_SLOW_IDLE,
     RETHINK_TP_SETTINGS,
 };
 

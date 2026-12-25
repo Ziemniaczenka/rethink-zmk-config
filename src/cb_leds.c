@@ -16,12 +16,11 @@
 // 1. Errors (rethink_cb_leds_error, numbers in rethink/cb_leds.h): red, the
 //    number in binary on the white LEDs (LED 1 = 1, 2 = 2, 3 = 4, 4 = 8), one
 //    number after the other, 1 s on and 1 s off. For
-//    CONFIG_RETHINK_CB_LEDS_ERROR_S after a new error and after plugging in
+//    a time (the setting error_s) after a new error and after plugging in
 //    USB, so a standing one (no stick, say) doesn't hide the rest for good.
 //    Those about the past (a crash, a reset loop) are forgotten once shown
 //    with USB in; the others go when their cause does.
-// 2. Low battery (on battery, under CONFIG_RETHINK_CB_LEDS_LOW_BATTERY_MV):
-//    a short red flash every 5 s.
+// 2. Low battery (on battery, under the setting low_mv): a short red flash every 5 s.
 // 3. Charging (USB power): amber breathing while the nPM1300 charges, slow
 //    green breathing once it is done; nothing with charging off or no cell.
 // 4. Battery level (at start, on plugging in USB, &cbl CBL_BATTERY, "leds battery"):
@@ -29,10 +28,13 @@
 // 5. Connecting (after start, a profile change, the switch to Bluetooth, or a
 //    key pressed while no host takes it): the profile's white LED pulses,
 //    or blinks fast while the profile is unpaired, until a host connects or
-//    CONFIG_RETHINK_CB_LEDS_CONNECTING_MS pass.
+//    the setting connecting_s passes.
 // 6. Profile (after connecting, a profile change or start): the profile's
-//    white LED, and blue while connected, for CONFIG_RETHINK_CB_LEDS_PROFILE_MS,
-//    fading out at the end.
+//    white LED, and blue while connected, for the setting profile_s, fading out
+//    at the end.
+//
+// The settings (infos[]) switch each of these off by itself, all but the answer
+// to the reset keys, and give the brightness.
 //
 // Profiles past the fourth light all four white LEDs. With every LED off the
 // PWM driver stops the peripherals (they hold the 16 MHz clock while they
@@ -78,20 +80,148 @@
 #include <zmk/events/endpoint_changed.h>
 
 #include <rethink/cb_leds.h>
+#include <rethink/settings.h>
 
 LOG_MODULE_REGISTER(rethink_cb_leds, CONFIG_ZMK_LOG_LEVEL);
 
-#define WHITE_PCT CONFIG_RETHINK_CB_LEDS_WHITE_BRIGHTNESS
-#define RGB_PCT CONFIG_RETHINK_CB_LEDS_RGB_BRIGHTNESS
-#define PROFILE_MS CONFIG_RETHINK_CB_LEDS_PROFILE_MS
-#define CONNECTING_MS CONFIG_RETHINK_CB_LEDS_CONNECTING_MS
-#define LOW_MV CONFIG_RETHINK_CB_LEDS_LOW_BATTERY_MV
-#define ERROR_MS (CONFIG_RETHINK_CB_LEDS_ERROR_S * 1000)
+#define STICK IS_ENABLED(CONFIG_RETHINK_TRACKPOINT)
+#define KEYPAD DT_NODE_HAS_PROP(DT_NODELABEL(cbl), keypad_layer)
+#define BACKLIGHT IS_ENABLED(CONFIG_RETHINK_BACKLIGHT)
+
+enum led_setting {
+    SET_WHITE,
+    SET_RGB,
+    SET_START,
+    SET_OFF,
+    SET_USB,
+#if STICK
+    SET_STICK,
+#endif
+#if KEYPAD
+    SET_KEYPAD,
+#endif
+#if BACKLIGHT
+    SET_BACKLIGHT,
+#endif
+    SET_CHARGING,
+    SET_CHARGED,
+    SET_LOW,
+    SET_CONNECTED,
+    SET_CONNECTING_S,
+    SET_PROFILE_S,
+    SET_BATTERY_S,
+    SET_ERROR_S,
+    SET_LOW_MV,
+};
+
+// Under the low-battery cut-off nobody would see it
+#define LOW_MV_MIN 3300
+#define LOW_MV_DEFAULT                                                                             \
+    (CONFIG_RETHINK_CB_LEDS_LOW_BATTERY_MV ? CONFIG_RETHINK_CB_LEDS_LOW_BATTERY_MV : 3500)
+
+#define BRIGHTNESS .unit = "%", .max = 100, RETHINK_SETTING_ZERO_IS("Off")
+#define ON .type = RETHINK_SETTING_BOOL, .def = 1, .max = 1
+
+static const struct rethink_setting infos[] = {
+    [SET_WHITE] = {.key = "white",
+                   .name = "White LEDs' brightness",
+                   BRIGHTNESS,
+                   .def = CONFIG_RETHINK_CB_LEDS_WHITE_BRIGHTNESS},
+    [SET_RGB] = {.key = "rgb",
+                 .name = "RGB LED's brightness",
+                 BRIGHTNESS,
+                 .def = CONFIG_RETHINK_CB_LEDS_RGB_BRIGHTNESS},
+    [SET_START] = {.key = "start",
+                   .name = "Switching on",
+                   .help = "A sweep, then the battery level.",
+                   ON},
+    [SET_OFF] = {.key = "off", .name = "Switching off", .help = "The sweep back.", ON},
+    [SET_USB] = {.key = "usb",
+                 .name = "Plugging in USB",
+                 .help = "All four fill up, then drop to the battery level.",
+                 ON},
+#if STICK
+    [SET_STICK] = {.key = "stick",
+                   .name = "Pointing stick keys",
+                   .help = "The middle two show what the key switched.",
+                   ON},
+#endif
+#if KEYPAD
+    [SET_KEYPAD] = {.key = "keypad",
+                    .name = "Embedded keypad",
+                    .help = "The outer two show it going on and off.",
+                    ON},
+#endif
+#if BACKLIGHT
+    [SET_BACKLIGHT] = {.key = "backlight",
+                       .name = "Backlight level",
+                       .help = "A bar when you change the keyboard's backlight.",
+                       ON},
+#endif
+    [SET_CHARGING] = {.key = "charging", .name = "Charging", .help = "Amber, breathing.", ON},
+    [SET_CHARGED] = {.key = "charged", .name = "Charged", .help = "Green, breathing slowly.", ON},
+    [SET_LOW] = {.key = "low",
+                 .name = "Low battery",
+                 .help = "A red flash every 5 seconds.",
+                 .type = RETHINK_SETTING_BOOL,
+                 .def = CONFIG_RETHINK_CB_LEDS_LOW_BATTERY_MV > 0,
+                 .max = 1},
+    [SET_CONNECTED] = {.key = "connected",
+                       .name = "Connected",
+                       .help = "Blue, for as long as the profile shows.",
+                       ON},
+    [SET_CONNECTING_S] = {.key = "connecting_s",
+                          .name = "Connecting",
+                          .help = "The profile's LED pulses until the computer answers, or blinks "
+                                  "to be paired, for at most this long.",
+                          .unit = "s",
+                          .def = CONFIG_RETHINK_CB_LEDS_CONNECTING_S,
+                          .max = 60,
+                          RETHINK_SETTING_ZERO_IS("Off")},
+    [SET_PROFILE_S] = {.key = "profile_s",
+                       .name = "Profile",
+                       .help = "How long its LED stays on once connected.",
+                       .unit = "s",
+                       .def = CONFIG_RETHINK_CB_LEDS_PROFILE_S,
+                       .max = 30,
+                       RETHINK_SETTING_ZERO_IS("Off")},
+    [SET_BATTERY_S] = {.key = "battery_s",
+                       .name = "Battery level key",
+                       .help = "How long the level shows.",
+                       .unit = "s",
+                       .def = 3,
+                       .min = 1,
+                       .max = 30},
+    [SET_ERROR_S] = {.key = "error_s",
+                     .name = "Error numbers",
+                     .help = "How long they show, when something fails and again when USB is "
+                             "plugged in.",
+                     .unit = "s",
+                     .def = CONFIG_RETHINK_CB_LEDS_ERROR_S,
+                     .max = 120,
+                     RETHINK_SETTING_ZERO_IS("Off"),
+                     .advanced = true},
+    [SET_LOW_MV] = {.key = "low_mv",
+                    .name = "Low battery under",
+                    .help = "The battery's voltage. The keyboard switches itself off at about "
+                            "3300.",
+                    .unit = "mV",
+                    .def = LOW_MV_DEFAULT,
+                    .min = LOW_MV_MIN,
+                    .max = 4000,
+                    .advanced = true},
+};
+
+static void setting_changed(size_t s);
+
+RETHINK_SETTINGS_GROUP_DEFINE(rethink_settings_4_leds, "leds", "Status LEDs", infos,
+                              setting_changed);
+
+static int setting(enum led_setting s) { return rethink_setting_get(&rethink_settings_4_leds, s); }
 
 #define TICK_MS 20
 #define POLL_MS 1000
 #define FADE_MS 300
-#define BATTERY_SHOW_MS 3000
 // After the start's sweep: short, the profile is waiting
 #define BATTERY_START_MS 1000
 #define BATTERY_USB_MS 2000
@@ -248,6 +378,7 @@ static const struct {
 #define SWEEP_STEP_MS 45
 #define SWEEP_RISE_MS 40
 #define SWEEP_FALL_MS 140
+#define PREVIEW_MS 1200
 #define SWEEP_MS (3 * SWEEP_STEP_MS + SWEEP_RISE_MS + SWEEP_FALL_MS)
 // USB: all four fill up, then drop to the battery level
 #define USB_FILL_MS 400
@@ -267,6 +398,9 @@ static int bar_from;
 static int bar_to;
 static int64_t bar_start;
 static bool bar_on;
+
+// Blue, to show the RGB LED's new brightness
+static int64_t preview_until;
 
 static const char *const error_names[] = {
     [RETHINK_ERR_NO_ADAPTER] = "adapter board not found",
@@ -386,7 +520,7 @@ static void error_set(int code, bool on) {
         if (now >= error_until) {
             error_start = now;
         }
-        error_until = now + ERROR_MS;
+        error_until = now + setting(SET_ERROR_S) * 1000;
     }
     WRITE_BIT(errors, code, on);
 }
@@ -548,6 +682,9 @@ static void layer_charging(struct frame *f, int64_t now) {
         return;
     }
     if (val.val1 & (CHG_TRICKLE | CHG_CC | CHG_CV)) {
+        if (!setting(SET_CHARGING)) {
+            return;
+        }
         uint8_t b = breathe(now, CHARGE_BREATHE_MS);
 
         // Amber
@@ -555,7 +692,7 @@ static void layer_charging(struct frame *f, int64_t now) {
         f->level[LED_G] = b * 3 / 10;
         f->rgb_used = true;
         want(f, TICK_MS);
-    } else if (val.val1 & CHG_COMPLETE) {
+    } else if ((val.val1 & CHG_COMPLETE) && setting(SET_CHARGED)) {
         f->level[LED_G] = breathe(now, CHARGED_BREATHE_MS);
         f->rgb_used = true;
         want(f, TICK_MS);
@@ -603,7 +740,7 @@ static void layer_profile(struct frame *f, int64_t now, bool connected) {
     if (bt_mode() && !f->white_used) {
         white_profile(f, level);
     }
-    if (connected && !f->rgb_used) {
+    if (connected && !f->rgb_used && setting(SET_CONNECTED)) {
         f->level[LED_B] = level;
         f->rgb_used = true;
     }
@@ -633,11 +770,16 @@ static void compose(struct frame *f, int64_t now) {
     } else if (bar_on) {
         layer_bar(f, now);
     }
+    if (now < preview_until && !f->rgb_used) {
+        f->level[LED_B] = 255;
+        f->rgb_used = true;
+        want(f, preview_until - now);
+    }
     // Not the red alone while a key's feedback has the white LEDs
-    if (errors && now < error_until && !f->white_used) {
+    if (errors && now < error_until && !f->white_used && now >= preview_until) {
         layer_errors(f, now);
     }
-    if (!f->rgb_used && low_battery && !usb_powered()) {
+    if (!f->rgb_used && low_battery && setting(SET_LOW) && !usb_powered()) {
         layer_low_battery(f, now);
     }
     if (!f->rgb_used && usb_powered()) {
@@ -649,7 +791,7 @@ static void compose(struct frame *f, int64_t now) {
     if (connecting_until && connected) {
         // The host came: show the profile and blue
         connecting_until = 0;
-        profile_until = now + PROFILE_MS;
+        profile_until = now + setting(SET_PROFILE_S) * 1000;
     }
     if (!f->white_used && bt_mode() && now < connecting_until) {
         layer_connecting(f, now);
@@ -662,7 +804,7 @@ static void compose(struct frame *f, int64_t now) {
 // Level 0-255 to a pulse: squared for the eye, then the brightness cap
 static uint32_t pulse(int i, uint8_t level) {
     uint32_t period = pwms[i].period;
-    uint32_t pct = i <= LED_B ? RGB_PCT : WHITE_PCT;
+    uint32_t pct = setting(i <= LED_B ? SET_RGB : SET_WHITE);
 
     return (uint64_t)period * level * level * pct / (255 * 255 * 100);
 }
@@ -707,9 +849,9 @@ static void tick(struct k_work *work) {
 static void kick(void) { k_work_reschedule(&tick_work, K_NO_WAIT); }
 
 static void show_profile(int64_t now, bool connecting) {
-    profile_until = now + PROFILE_MS;
+    profile_until = now + setting(SET_PROFILE_S) * 1000;
     if (connecting && bt_mode() && !host_connected()) {
-        connecting_until = now + CONNECTING_MS;
+        connecting_until = now + setting(SET_CONNECTING_S) * 1000;
         start_ms = now;
     }
 }
@@ -717,15 +859,12 @@ static void show_profile(int64_t now, bool connecting) {
 void rethink_cb_leds_show_battery(void) {
     k_mutex_lock(&lock, K_FOREVER);
 
-    battery_until = k_uptime_get() + BATTERY_SHOW_MS;
+    battery_until = k_uptime_get() + setting(SET_BATTERY_S) * 1000;
     k_mutex_unlock(&lock);
     kick();
 }
 
-void rethink_cb_leds_anim(enum rethink_anim a) {
-    if (a >= RETHINK_ANIM_COUNT) {
-        return;
-    }
+static void show_anim(enum rethink_anim a) {
     k_mutex_lock(&lock, K_FOREVER);
     anim = a;
     anim_start = 0;
@@ -734,7 +873,36 @@ void rethink_cb_leds_anim(enum rethink_anim a) {
     kick();
 }
 
-void rethink_cb_leds_bar(int from_pct, int to_pct) {
+// Not switched off in the settings
+static bool anim_wanted(enum rethink_anim a) {
+    switch (a) {
+#if STICK
+    case RETHINK_ANIM_STICK_START ... RETHINK_ANIM_TAP_OFF:
+        return setting(SET_STICK);
+#endif
+#if KEYPAD
+    case RETHINK_ANIM_KEYPAD_ON:
+    case RETHINK_ANIM_KEYPAD_OFF:
+        return setting(SET_KEYPAD);
+#endif
+    case RETHINK_ANIM_START:
+        return setting(SET_START);
+    case RETHINK_ANIM_OFF:
+        return setting(SET_OFF);
+    case RETHINK_ANIM_USB:
+        return setting(SET_USB);
+    default:
+        return true;
+    }
+}
+
+void rethink_cb_leds_anim(enum rethink_anim a) {
+    if (a < RETHINK_ANIM_COUNT && anim_wanted(a)) {
+        show_anim(a);
+    }
+}
+
+static void show_bar(int from_pct, int to_pct) {
     k_mutex_lock(&lock, K_FOREVER);
     // Whole LEDs; at least one for anything but 0
     bar_from = from_pct ? 255 * MAX((from_pct * 4 + 50) / 100, 1) : 0;
@@ -743,6 +911,64 @@ void rethink_cb_leds_bar(int from_pct, int to_pct) {
     bar_on = true;
     anim = RETHINK_ANIM_NONE;
     k_mutex_unlock(&lock);
+    kick();
+}
+
+void rethink_cb_leds_bar(int from_pct, int to_pct) {
+#if BACKLIGHT
+    if (!setting(SET_BACKLIGHT)) {
+        return;
+    }
+#endif
+    show_bar(from_pct, to_pct);
+}
+
+// What was switched on or dimmed shows once, to see what it is
+static void setting_changed(size_t s) {
+    bool on = setting(s);
+
+    switch (s) {
+    case SET_WHITE:
+        show_bar(100, 100);
+        return;
+    case SET_RGB:
+        k_mutex_lock(&lock, K_FOREVER);
+        preview_until = k_uptime_get() + PREVIEW_MS;
+        k_mutex_unlock(&lock);
+        break;
+    case SET_START:
+    case SET_OFF:
+    case SET_USB:
+        if (on) {
+            show_anim(s == SET_START ? RETHINK_ANIM_START
+                      : s == SET_OFF ? RETHINK_ANIM_OFF
+                                     : RETHINK_ANIM_USB);
+        }
+        break;
+#if STICK
+    case SET_STICK:
+        if (on) {
+            show_anim(RETHINK_ANIM_SCROLL);
+        }
+        break;
+#endif
+#if KEYPAD
+    case SET_KEYPAD:
+        if (on) {
+            show_anim(RETHINK_ANIM_KEYPAD_ON);
+        }
+        break;
+#endif
+#if BACKLIGHT
+    case SET_BACKLIGHT:
+        if (on) {
+            show_bar(0, 100);
+        }
+        break;
+#endif
+    default:
+        break;
+    }
     kick();
 }
 
@@ -757,14 +983,15 @@ void rethink_cb_leds_error(uint8_t code, bool on) {
 }
 
 void rethink_cb_leds_battery_mv(int mv) {
+    int low_mv = setting(SET_LOW_MV);
+
     k_mutex_lock(&lock, K_FOREVER);
     bool was = low_battery;
 
     if (usb_powered()) {
         low_battery = false;
         low_count = 0;
-    } else if (LOW_MV > 0 && mv >= 0 &&
-               (low_battery ? mv >= LOW_MV + LOW_HYST_MV : mv < LOW_MV)) {
+    } else if (mv >= 0 && (low_battery ? mv >= low_mv + LOW_HYST_MV : mv < low_mv)) {
         // LOW_READINGS in a row switch it, each way
         if (++low_count >= LOW_READINGS) {
             low_battery = !low_battery;
@@ -809,7 +1036,7 @@ void rethink_cb_leds_farewell(void) {
     do {
         struct frame f = {0};
 
-        on = sweep(&f, k_uptime_get() - start, true);
+        on = setting(SET_OFF) && sweep(&f, k_uptime_get() - start, true);
         apply(&f);
         k_msleep(TICK_MS);
     } while (on);
@@ -878,7 +1105,7 @@ static int cb_leds_listener(const zmk_event_t *eh) {
             }
             // Standing errors once more, after the animation
             error_start = now + USB_FILL_MS + USB_DROP_MS;
-            error_until = error_start + ERROR_MS;
+            error_until = error_start + setting(SET_ERROR_S) * 1000;
             forget_past = errors & PAST_ERRORS;
             // Over USB the readings drop under the threshold no more
             low_battery = false;
@@ -888,7 +1115,7 @@ static int cb_leds_listener(const zmk_event_t *eh) {
     }
 #endif
 
-#if DT_NODE_HAS_PROP(DT_NODELABEL(cbl), keypad_layer)
+#if KEYPAD
     const struct zmk_layer_state_changed *lc = as_zmk_layer_state_changed(eh);
 
     // The layer's ID, which stays when ZMK Studio moves it
@@ -903,7 +1130,7 @@ static int cb_leds_listener(const zmk_event_t *eh) {
 
     if (connected && !was_connected) {
         connecting_until = 0;
-        profile_until = now + PROFILE_MS;
+        profile_until = now + setting(SET_PROFILE_S) * 1000;
     }
     was_connected = connected;
     k_mutex_unlock(&lock);
@@ -915,7 +1142,7 @@ static int cb_leds_listener(const zmk_event_t *eh) {
 ZMK_LISTENER(rethink_cb_leds, cb_leds_listener);
 ZMK_SUBSCRIPTION(rethink_cb_leds, zmk_position_state_changed);
 ZMK_SUBSCRIPTION(rethink_cb_leds, zmk_endpoint_changed);
-#if DT_NODE_HAS_PROP(DT_NODELABEL(cbl), keypad_layer)
+#if KEYPAD
 ZMK_SUBSCRIPTION(rethink_cb_leds, zmk_layer_state_changed);
 #endif
 #if IS_ENABLED(CONFIG_ZMK_BLE)
@@ -941,7 +1168,7 @@ static void mode_changed(struct k_work *work) {
     if (!off) {
         show_profile(k_uptime_get(), true);
     }
-    if (on) {
+    if (on && setting(SET_START)) {
         rethink_cb_leds_anim(RETHINK_ANIM_START);
         // Their full time after it
         profile_until += SWEEP_MS + BATTERY_START_MS;
@@ -1092,12 +1319,12 @@ static int cmd_anim(const struct shell *sh, size_t argc, char **argv) {
         shell_error(sh, "1-%d", RETHINK_ANIM_COUNT - 1);
         return -EINVAL;
     }
-    rethink_cb_leds_anim(n);
+    show_anim(n);
     return 0;
 }
 
 static int cmd_bar(const struct shell *sh, size_t argc, char **argv) {
-    rethink_cb_leds_bar(CLAMP(atoi(argv[1]), 0, 100), CLAMP(atoi(argv[2]), 0, 100));
+    show_bar(CLAMP(atoi(argv[1]), 0, 100), CLAMP(atoi(argv[2]), 0, 100));
     return 0;
 }
 
