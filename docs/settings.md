@@ -4,7 +4,7 @@ Settings that change while the keyboard runs, on the Settings page of [ReThink's
 
 ## The settings
 
-A keyboard shows those of its own parts. The defaults come from Kconfig ([configuration](configuration.md)) or the driver's table. *Advanced* ones are folded away.
+A keyboard shows those of its own parts. The defaults come from Kconfig ([configuration](configuration.md)) or the driver's table. *Advanced* ones are folded away; a click on a group's name folds the group.
 
 | Group | Setting | Default | Range |
 | --- | --- | --- | --- |
@@ -33,7 +33,7 @@ A keyboard shows those of its own parts. The defaults come from Kconfig ([config
 | | Off when unused, on battery | 180 s | 0 (never) to 1800 |
 | Power | Sleep when unused, on battery | 30 min | 0 (never) to 240 |
 
-A change of a status LED shows itself once: the new brightness, or the animation switched on. The blinking after a [reset with the pairing button](../README.md#switch-and-pairing-button) can't be switched off.
+A change of a status LED shows itself once: the new brightness, or the animation switched on. The blinking after a [reset with the pairing button](keyboard.md#switch-and-pairing-button) can't be switched off.
 
 ## How it is built
 
