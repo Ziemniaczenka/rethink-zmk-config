@@ -32,7 +32,7 @@ ARTIFACT="${ARTIFACT:-${SHIELD}${SNIPPET:+-${SNIPPET//,/-}}}"
 BUILD_DIR="$WS/build/$ARTIFACT"
 
 # west projects that get patches, and where the patch series live (in order)
-PATCHED=(zmk zephyr)
+PATCHED=(zmk zephyr modules/msgs/zmk-studio-messages)
 PATCH_SOURCES=("$WS/modules/framework-cb/patches" "$REPO/patches")
 
 die() { echo "error: $*" >&2; exit 1; }

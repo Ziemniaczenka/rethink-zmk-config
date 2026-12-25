@@ -1,0 +1,107 @@
+studio: tell what a mod-morph holds
+
+GetBehaviorDetailsResponse names a mod-morph and nothing more. With this the
+answer also has its modifiers and both bindings (field 100, see the
+zmk-studio-messages patch), so rethink-studio shows what a key does with
+Shift, Ctrl or Alt held. The official ZMK Studio skips the field.
+
+Applies to petejohanson/zmk 5565f21 after 0004.
+
+diff --git a/app/include/zmk/behavior.h b/app/include/zmk/behavior.h
+index 5028d32..459bb00 100644
+--- a/app/include/zmk/behavior.h
++++ b/app/include/zmk/behavior.h
+@@ -77,3 +77,19 @@ zmk_behavior_local_id_t zmk_behavior_get_local_id(const char *name);
+  * @retval NULL if the behavior is not found or its initialization function failed.
+  */
+ const char *zmk_behavior_find_behavior_name_from_local_id(zmk_behavior_local_id_t local_id);
++
++/** What a mod-morph (zmk,behavior-mod-morph) holds. */
++struct zmk_behavior_mod_morph {
++    const struct zmk_behavior_binding *normal;
++    const struct zmk_behavior_binding *morph;
++    /** Any of these held picks @p morph */
++    uint8_t mods;
++};
++
++/**
++ * @brief Get what a mod-morph holds, for ZMK Studio.
++ *
++ * @retval 0 If successful.
++ * @retval -ENOTSUP if @p dev is another behavior.
++ */
++int zmk_behavior_mod_morph_get(const struct device *dev, struct zmk_behavior_mod_morph *info);
+diff --git a/app/src/behaviors/behavior_mod_morph.c b/app/src/behaviors/behavior_mod_morph.c
+index f532f97..ee8b846 100644
+--- a/app/src/behaviors/behavior_mod_morph.c
++++ b/app/src/behaviors/behavior_mod_morph.c
+@@ -104,4 +104,25 @@ static const struct behavior_driver_api behavior_mod_morph_driver_api = {
+ 
+ DT_INST_FOREACH_STATUS_OKAY(KP_INST)
+ 
++int zmk_behavior_mod_morph_get(const struct device *dev, struct zmk_behavior_mod_morph *info) {
++    if (!dev || dev->api != &behavior_mod_morph_driver_api) {
++        return -ENOTSUP;
++    }
++
++    const struct behavior_mod_morph_config *cfg = dev->config;
++
++    *info = (struct zmk_behavior_mod_morph){
++        .normal = &cfg->normal_binding,
++        .morph = &cfg->morph_binding,
++        .mods = cfg->mods,
++    };
++    return 0;
++}
++
++#else
++
++int zmk_behavior_mod_morph_get(const struct device *dev, struct zmk_behavior_mod_morph *info) {
++    return -ENOTSUP;
++}
++
+ #endif
+diff --git a/app/src/studio/behavior_subsystem.c b/app/src/studio/behavior_subsystem.c
+index 2459131..17bc3e2 100644
+--- a/app/src/studio/behavior_subsystem.c
++++ b/app/src/studio/behavior_subsystem.c
+@@ -10,6 +10,7 @@ LOG_MODULE_DECLARE(zmk, CONFIG_ZMK_LOG_LEVEL);
+ #include <pb_encode.h>
+ #include <zmk/studio/rpc.h>
+ #include <drivers/behavior.h>
++#include <zmk/behavior.h>
+ #include <zmk/hid.h>
+ 
+ ZMK_RPC_SUBSYSTEM(behaviors)
+@@ -161,6 +162,14 @@ static bool encode_behavior_name(pb_ostream_t *stream, const pb_field_t *field,
+     return pb_encode_string(stream, zbm->metadata.display_name, strlen(zbm->metadata.display_name));
+ }
+ 
++static zmk_behaviors_ModMorphBinding mod_morph_binding(const struct zmk_behavior_binding *binding) {
++    return (zmk_behaviors_ModMorphBinding){
++        .behavior_id = zmk_behavior_get_local_id(binding->behavior_dev),
++        .param1 = binding->param1,
++        .param2 = binding->param2,
++    };
++}
++
+ static struct encode_metadata_sets_state state = {};
+ 
+ zmk_studio_Response get_behavior_details(const zmk_studio_Request *req) {
+@@ -206,6 +215,16 @@ zmk_studio_Response get_behavior_details(const zmk_studio_Request *req) {
+     resp.metadata.funcs.encode = encode_metadata_sets;
+     resp.metadata.arg = &state;
+ 
++    struct zmk_behavior_mod_morph morph;
++    if (zmk_behavior_mod_morph_get(device, &morph) == 0) {
++        resp.has_mod_morph = true;
++        resp.mod_morph.mods = morph.mods;
++        resp.mod_morph.has_normal = true;
++        resp.mod_morph.normal = mod_morph_binding(morph.normal);
++        resp.mod_morph.has_morph = true;
++        resp.mod_morph.morph = mod_morph_binding(morph.morph);
++    }
++
+     return BEHAVIOR_RESPONSE(get_behavior_details, resp);
+ }
+ 

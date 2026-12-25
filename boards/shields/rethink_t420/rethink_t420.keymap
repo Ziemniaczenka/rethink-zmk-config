@@ -59,7 +59,7 @@
         // press-to-select on/off; with Shift: middle-button scrolling on/off
         tp_f8: tp_f8 {
             compatible = "zmk,behavior-mod-morph";
-            display-name = "Stick Key (Fn+F8)";
+            display-name = "Stick Key: On/Off, Ctrl Recalibrate, Alt Press-to-Select, Shift Middle Button";
             #binding-cells = <0>;
             bindings = <&tp_f8_alt>, <&tp TP_SCROLL_TOG>;
             mods = <(MOD_LSFT|MOD_RSFT)>;

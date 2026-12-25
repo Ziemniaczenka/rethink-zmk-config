@@ -51,7 +51,7 @@
         // generation's sticks lack it
         tp_f8: tp_f8 {
             compatible = "zmk,behavior-mod-morph";
-            display-name = "Stick Key (Fn+F8)";
+            display-name = "Stick Key: On/Off, Ctrl Recalibrate, Shift Middle Button";
             #binding-cells = <0>;
             bindings = <&tp_f8_ctrl>, <&tp TP_SCROLL_TOG>;
             mods = <(MOD_LSFT|MOD_RSFT)>;

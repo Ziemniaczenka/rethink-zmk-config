@@ -1,0 +1,33 @@
+behaviors: field for what a mod-morph holds
+
+Used by patches/zmk/0005. Numbered 100 to stay clear of upstream's fields.
+
+Applies to zmkfirmware/zmk-studio-messages 6cb4c28.
+
+diff --git a/proto/zmk/behaviors.proto b/proto/zmk/behaviors.proto
+index ccdadac..75ca394 100644
+--- a/proto/zmk/behaviors.proto
++++ b/proto/zmk/behaviors.proto
+@@ -28,6 +28,22 @@ message GetBehaviorDetailsResponse {
+     uint32 id = 1;
+     string display_name = 2;
+     repeated BehaviorBindingParametersSet metadata = 3;
++
++    // ReThink: only for a mod-morph. The number leaves room for upstream's own.
++    ModMorph mod_morph = 100;
++}
++
++message ModMorph {
++    // HID modifier flags; any of them held picks `morph`, else `normal`
++    uint32 mods = 1;
++    ModMorphBinding normal = 2;
++    ModMorphBinding morph = 3;
++}
++
++message ModMorphBinding {
++    uint32 behavior_id = 1;
++    uint32 param1 = 2;
++    uint32 param2 = 3;
+ }
+ 
+ message BehaviorBindingParametersSet {

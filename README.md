@@ -30,7 +30,7 @@ All pinned by commit in [config/west.yml](config/west.yml):
 | Zephyr | [FrameworkComputer/zephyr#2](https://github.com/FrameworkComputer/zephyr/pull/2) | Zephyr 4.5 with the `framework_wireless_tp_kb` board |
 | framework-cb | [Ziemniaczenka/zmk-config-fw-cb](https://github.com/Ziemniaczenka/zmk-config-fw-cb), fork of [Shaedil/zmk-config-fw-cb](https://github.com/Shaedil/zmk-config-fw-cb) | ZMK board variant `framework_wireless_tp_kb/nrf54lm20a/cpuapp/zmk`: USB HID on Zephyr's `device_next` stack, USB/Bluetooth mode switch, charger, fuel gauge, watchdog, MCUboot signing, and the patches that let ZMK #3387 build on Zephyr 4.5 |
 
-The patches from framework-cb (its README says what each one does) and from `patches/` here are applied to the ZMK and Zephyr checkouts at build time. Nothing is edited by hand. The patches here:
+The patches from framework-cb (its README says what each one does) and from `patches/` here are applied to the ZMK, Zephyr and ZMK Studio message checkouts at build time. Nothing is edited by hand. The patches here:
 
 | Patch | What it does |
 | --- | --- |
@@ -38,6 +38,8 @@ The patches from framework-cb (its README says what each one does) and from `pat
 | `zmk/0002-pointing-resolution-multiplier-back-to-1-when-the-host-goes.patch` | The multiplier a host set stayed for its Bluetooth profile or USB after it disconnected; a host back from sleep that didn't set it again then scrolled 16 times too far until a reboot. Now reset to 1 when the Bluetooth connection drops or USB is unplugged; a host with Resolution Multiplier support sets it again when it connects |
 | `zmk/0003-hog-queue-mouse-reports-without-waiting.patch` | ZMK's pointing input listener sends a mouse report per input event from the system work queue, and each waited up to 100 ms for room in the Bluetooth report queue. While the link stalls, the queue stays full and the work queue ran nothing else until the link dropped, long enough for the watchdog to reset the board. Now queued without waiting, the oldest report dropped when the queue is full |
 | `zmk/0004-studio-fix-answers-that-stop-halfway-over-usb.patch` | ZMK Studio over USB: with Zephyr's `device_next` stack its serial port called back without end after the first answer, which left almost no time to prepare the next ones, so Studio showed parts of its interface or none; unlocking or changing something during an answer could hang the keyboard until the watchdog reset it; an answer could lose its last byte, and requests over 30 bytes their end. Fixes all four, with larger buffers |
+| `zmk/0005-studio-tell-what-a-mod-morph-holds.patch` | A key that does something else with Shift, Ctrl or Alt held (a mod-morph, such as Fn+F8) told ZMK Studio only its name; it now also tells its modifiers and what it does with and without them. [ReThink's Studio](docs/studio.md#rethinks-studio) shows them, the official one skips them |
+| `modules/msgs/zmk-studio-messages/0001-behaviors-field-for-what-a-mod-morph-holds.patch` | The field for that in ZMK Studio's message definitions |
 
 ## Requirements (Windows)
 

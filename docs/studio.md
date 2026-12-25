@@ -4,7 +4,7 @@
 
 ## Connecting
 
-1. **Over USB:** the mode switch on wired, then [zmk.studio](https://zmk.studio/) in Chrome or Edge, or the [app](https://zmk.studio/download). Pick the keyboard's serial port.
+1. **Over USB:** the mode switch on wired, then [zmk.studio](https://zmk.studio/) in Chrome or Edge ([not Firefox or Zen](#rethinks-studio)), or the [app](https://zmk.studio/download). Pick the keyboard's serial port.
    **Over Bluetooth:** the mode switch on Bluetooth, connected to the computer; the app only (on Linux the browser too).
    Studio talks over whichever of the two the keyboard types on.
 2. Unlock the keyboard when Studio asks:
@@ -19,10 +19,20 @@
 ## What it can change
 
 - What every key does on each layer, Fn and the embedded keypad included; the layers' names and order; two spare layers.
-- Besides ZMK's own behaviors, it offers "Pointing Stick" (on/off, recalibrate, press-to-select, what the middle button does, report rate) and "Status LEDs" (battery level). The stick's modifiers on Fn+F8 are "Stick Key (Fn+F8)".
+- Besides ZMK's own behaviors, it offers "Pointing Stick" (on/off, recalibrate, press-to-select, what the middle button does, report rate) and "Status LEDs" (battery level). Fn+F8 with its modifiers is "Stick Key", followed by what each does.
 - Not settings such as the stick's speed, timeouts or LED brightness: those are `tp set` in the shell or [Kconfig options](configuration.md).
 
 The picture shows ISO and ANSI at once, as one firmware runs both: the ISO keyboard's `\` and `#` take a part of the ANSI keyboard's left Shift and Enter. Keys your keyboard lacks do nothing.
+
+## ReThink's Studio
+
+`rethink-studio`, next to this repository, is a fork of ZMK Studio. Connecting and remapping work the same; it adds:
+
+- What a key does with Ctrl, Alt or Shift held, one per line below the keyboard, for keys the keymap gives several actions (Fn+F8). To see only: they are set in the keymap file. Needs firmware built after 2026-12-25.
+- Names on all keys, also the layer, stick and media ones.
+- Firefox and Zen: zmk.studio's keys have no width there, so only their letters show and can't be clicked.
+
+It isn't online yet. With [Node.js](https://nodejs.org/), in its folder: `npm ci` once, then `npm run dev`, and open <http://localhost:5173>.
 
 ## After a firmware update
 
