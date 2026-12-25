@@ -207,6 +207,13 @@ static const struct step tap_on[] = {
 static const struct step tap_off[] = {{80, 255, 255, MIDDLE}};
 static const struct step keypad_on[] = {RISE(OUTER), BLINK_ONCE(OUTER)};
 static const struct step keypad_off[] = {BLINK_THEN_DIM(OUTER)};
+// Three blinks of everything: unlike any key's
+#define ALL_GREEN (MIDDLE | OUTER | BIT(LED_G))
+static const struct step reset_done[] = {{150, 255, 255, ALL_GREEN},
+                                         {150, 0, 0, ALL_GREEN},
+                                         {150, 255, 255, ALL_GREEN},
+                                         {150, 0, 0, ALL_GREEN},
+                                         {500, 255, 0, ALL_GREEN}};
 
 enum anim_end {
     ANIM_ENDS,
@@ -234,6 +241,7 @@ static const struct {
     [RETHINK_ANIM_TAP_OFF] = ANIM(tap_off, ANIM_ENDS),
     [RETHINK_ANIM_KEYPAD_ON] = ANIM(keypad_on, ANIM_ENDS),
     [RETHINK_ANIM_KEYPAD_OFF] = ANIM(keypad_off, ANIM_ENDS),
+    [RETHINK_ANIM_RESET] = ANIM(reset_done, ANIM_ENDS),
 };
 
 // Sweep: each LED rises and fades, SWEEP_STEP_MS after the one before it

@@ -29,7 +29,9 @@ What a keyboard has (status LEDs, KBD_BL_DTCT pin, backlight) is set by its shie
 | --- | --- | --- |
 | `CONFIG_RETHINK_PAIRING_BUTTON` | y | Pairing button: tap = next profile, hold = clear profile, triple tap = unlock backlight (hardware tester) |
 | `CONFIG_RETHINK_PAIRING_BUTTON_HOLD_MS` | 3000 | Hold time to clear (on release) |
-| `CONFIG_RETHINK_PAIRING_BUTTON_RECOVERY_MS` | 10000 | Hold time to reboot into the bootloader, 0 = off |
+| `CONFIG_RETHINK_PAIRING_BUTTON_USB_RECOVERY` | y | Bootloader when the button is held while plugging in USB, also with a battery connected |
+| `CONFIG_RETHINK_PAIRING_BUTTON_RECOVERY_MS` | 10000 | Hold time to reboot into the bootloader with USB plugged in, 0 = off; without USB power a hold this long is ignored |
+| `CONFIG_RETHINK_SETTINGS_STUDIO` | y with Studio | The [settings](settings.md) in ReThink's Studio |
 | `CONFIG_RETHINK_POWER` | y | Power off (System OFF with everything off) and its reasons below; `power` shell commands |
 | `CONFIG_RETHINK_LOW_BATTERY_OFF_MV` | 3300 | Power off on battery below this voltage, until USB; 0 = never |
 | `CONFIG_RETHINK_BACKLIGHT_LOW_BATTERY_OFF_MV` | 3400 | Backlight off on battery under this voltage (three readings 10 s apart); it can be switched on again with USB power or 100 mV over it, never by itself; 0 = never |

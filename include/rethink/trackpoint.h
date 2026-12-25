@@ -10,6 +10,8 @@
 
 #include <zephyr/kernel.h>
 
+#include <rethink/settings.h>
+
 // Pointing stick on the adapter (rethink,trackpoint): power, reset, the PS/2
 // link and pointing. The stick either streams movement to ZMK (pointing, set
 // up by rethink_tp_start()) or the link is raw: bytes from the stick are
@@ -58,8 +60,8 @@ enum rethink_tp_held rethink_tp_held(void);
 // starts it again.
 int rethink_tp_request(uint32_t cmd);
 
-// Settings. Kconfig gives the defaults; a changed one is kept in flash
-// (saved a few seconds after the last change). The thread writes the stick's
+// Settings, the group "tp" of the registry (rethink/settings.h). Kconfig gives
+// the defaults; a changed one is kept in flash. The thread writes the stick's
 // own to it after each start, and while pointing as they change.
 enum rethink_tp_setting {
     // Reports per second (PS/2 sample rate): 10, 20, 40, 60, 80, 100 or 200,
@@ -89,16 +91,8 @@ enum rethink_tp_setting {
     RETHINK_TP_SETTINGS,
 };
 
-struct rethink_tp_setting_info {
-    const char *name;
-    int def;
-    int min;
-    int max;
-    const char *help;
-};
-
-// Name, default, range and description; NULL past the last setting
-const struct rethink_tp_setting_info *rethink_tp_setting_info(enum rethink_tp_setting setting);
+// NULL past the last setting
+const struct rethink_setting *rethink_tp_setting_info(enum rethink_tp_setting setting);
 
 int rethink_tp_setting_get(enum rethink_tp_setting setting);
 

@@ -54,6 +54,8 @@ enum rethink_anim {
     RETHINK_ANIM_START,
     RETHINK_ANIM_OFF,
     RETHINK_ANIM_USB,
+    // The keymap or the settings back to stock (src/pairing_button.c)
+    RETHINK_ANIM_RESET,
     RETHINK_ANIM_COUNT,
 };
 

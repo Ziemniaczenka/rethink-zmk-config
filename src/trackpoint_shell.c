@@ -169,7 +169,7 @@ static int find_setting(const char *arg) {
     int found = -1;
 
     for (int s = 0; s < RETHINK_TP_SETTINGS; s++) {
-        const char *name = rethink_tp_setting_info(s)->name;
+        const char *name = rethink_tp_setting_info(s)->key;
 
         if (strcmp(name, arg) == 0) {
             return s;
@@ -184,12 +184,24 @@ static int find_setting(const char *arg) {
     return found;
 }
 
+static void print_range(const struct shell *sh, const struct rethink_setting *info) {
+    if (info->type != RETHINK_SETTING_CHOICE) {
+        shell_fprintf(sh, SHELL_NORMAL, "%d-%d", info->min, info->max);
+        return;
+    }
+    for (size_t i = 0; i < info->choices_count; i++) {
+        shell_fprintf(sh, SHELL_NORMAL, "%s%d", i ? ", " : "", info->choices[i].value);
+    }
+}
+
 static void print_setting(const struct shell *sh, int s) {
-    const struct rethink_tp_setting_info *info = rethink_tp_setting_info(s);
+    const struct rethink_setting *info = rethink_tp_setting_info(s);
     int value = rethink_tp_setting_get(s);
 
-    shell_print(sh, "%-16s %3d%c  %s (%d-%d, default %d)", info->name, value,
-                value != info->def ? '*' : ' ', info->help, info->min, info->max, info->def);
+    shell_fprintf(sh, SHELL_NORMAL, "%-16s %3d%c  %s (", info->key, value,
+                  value != info->def ? '*' : ' ', info->name);
+    print_range(sh, info);
+    shell_print(sh, ", default %d)", info->def);
 }
 
 // The stick's settings are written to it at once while pointing
@@ -215,12 +227,13 @@ static int cmd_set(const struct shell *sh, size_t argc, char **argv) {
         return -EINVAL;
     }
     if (argc > 2) {
-        const struct rethink_tp_setting_info *info = rethink_tp_setting_info(s);
+        const struct rethink_setting *info = rethink_tp_setting_info(s);
         char *end;
         long value = strtol(argv[2], &end, 0);
 
         if (*end || rethink_tp_setting_set(s, value)) {
-            shell_error(sh, "%s: %d-%d, %s", info->name, info->min, info->max, info->help);
+            shell_error(sh, "%s: not a value it takes", info->key);
+            print_setting(sh, s);
             return -EINVAL;
         }
     }

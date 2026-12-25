@@ -3,6 +3,29 @@
 
 zephyr_include_directories(include)
 
+if(CONFIG_RETHINK_SETTINGS)
+  zephyr_linker_sources(SECTIONS include/linker/rethink-settings.ld)
+  target_sources(app PRIVATE src/settings.c)
+endif()
+
+if(CONFIG_RETHINK_SETTINGS_STUDIO)
+  target_sources(app PRIVATE src/studio/settings_subsystem.c)
+
+  # The messages in a library of their own: ZMK generates its own into app
+  list(APPEND CMAKE_MODULE_PATH ${ZEPHYR_BASE}/modules/nanopb)
+  include(nanopb)
+  set(NANOPB_GENERATE_CPP_STANDALONE OFF)
+  set(NANOPB_GENERATE_CPP_APPEND_PATH TRUE)
+
+  zephyr_library()
+  nanopb_generate_cpp(rethink_proto_srcs rethink_proto_hdrs RELPATH ${CMAKE_CURRENT_SOURCE_DIR}
+                      ${CMAKE_CURRENT_SOURCE_DIR}/proto/rethink/settings.proto)
+  target_include_directories(${ZEPHYR_CURRENT_LIBRARY} PUBLIC ${CMAKE_CURRENT_BINARY_DIR})
+  target_sources(${ZEPHYR_CURRENT_LIBRARY} PRIVATE ${rethink_proto_srcs} ${rethink_proto_hdrs})
+  target_include_directories(app PUBLIC ${CMAKE_CURRENT_BINARY_DIR})
+  add_dependencies(app ${ZEPHYR_CURRENT_LIBRARY})
+endif()
+
 if(CONFIG_RETHINK_PAIRING_BUTTON)
   target_sources(app PRIVATE src/pairing_button.c)
 endif()

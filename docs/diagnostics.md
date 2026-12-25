@@ -43,6 +43,7 @@ On the white LEDs, a second or less: the two middle ones for the pointing stick,
 | Embedded keypad on / off | Outer two rise, then blink once / blink, then dim |
 | Switched on, or woken | A sweep from LED 1 to 4 (right to left), the battery level for 1 s, then the profile |
 | Switched off (wired mode without USB, low battery) | A sweep from LED 4 to 1, as soon as the switch moves or USB is unplugged; the power goes 3 s later. None for the sleep after 30 minutes unused |
+| Back to stock (pairing button with Esc or Delete) | All four and green blink three times, the last one fading |
 | USB plugged in | All four fill up from LED 1, then drop to the battery level for 2 s |
 
 The fuel gauge has its first level about 3 s after a start. Until then the LEDs show the last one, which the firmware saves whenever it has changed by 5 %.

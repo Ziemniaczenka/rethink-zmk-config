@@ -43,6 +43,13 @@
 };
 
 / {
+    // With the pairing button: Esc for the stock keymap, Delete the settings
+    reset_keys {
+        compatible = "rethink,reset-keys";
+        keymap-position = <0>;
+        settings-position = <16>;
+    };
+
     chosen {
         zmk,physical-layout = &rethink_t480_layout;
     };

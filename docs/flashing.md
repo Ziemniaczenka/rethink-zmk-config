@@ -17,7 +17,7 @@ python -m http.server 8000 --bind 127.0.0.1 --directory docs/flash   # then http
 ```
 
 1. Pick the file.
-2. Start the bootloader: hold the pairing button while plugging in USB. With a battery connected, plug in first, then hold it for 10 s, until the green LED stays on.
+2. Start the bootloader: hold the pairing button while plugging in USB, until the green LED stays on. If it doesn't come on, leave USB plugged in and hold the button for 10 s.
 3. Press "Update the keyboard" and pick "Daisy Keyboard". The keyboard restarts by itself at the end.
 
 If it is interrupted, the bootloader is still there: start again from step 2. "Leave the bootloader" restarts the keyboard without an update.
@@ -34,7 +34,7 @@ With [mcumgr](../README.md#requirements-windows) installed, no Docker needed:
 
 ## What stays
 
-Bluetooth pairings, the stick's settings and a keymap saved in [ZMK Studio](studio.md#after-a-firmware-update).
+Bluetooth pairings, the [settings](settings.md) and a keymap saved in [ZMK Studio](studio.md#after-a-firmware-update).
 
 ## Making a release
 

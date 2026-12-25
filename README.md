@@ -13,6 +13,7 @@ ZMK firmware for the [ReThink Keyboard](https://github.com/Ziemniaczenka/ReThink
 | --- | --- |
 | [Shields](docs/shields.md) | The testers, the matrix scanner and the keyboards: matrix, keymap, LEDs, buttons; the adapter bring-up shell; mapping a keyboard |
 | [ZMK Studio](docs/studio.md) | Changing the keymap from a browser: connecting, unlocking, what it can change |
+| [Settings](docs/settings.md) | The settings page's firmware side: how it is built, adding a setting |
 | [Flashing a release](docs/flashing.md) | Updating the firmware from the browser or with `flash.ps1`, without building; making a release |
 | [Pointing stick](docs/pointing-stick.md) | Power, the PS/2 link, pointing, scrolling, report rate, settings, keys, `tp` commands, the stick's own settings |
 | [Power](docs/power.md) | Power off (wired mode, low battery, unused, resets in a row), the nPM1300 on the Control Board, the stick's switch-on surge |
@@ -39,7 +40,9 @@ The patches from framework-cb (its README says what each one does) and from `pat
 | `zmk/0003-hog-queue-mouse-reports-without-waiting.patch` | ZMK's pointing input listener sends a mouse report per input event from the system work queue, and each waited up to 100 ms for room in the Bluetooth report queue. While the link stalls, the queue stays full and the work queue ran nothing else until the link dropped, long enough for the watchdog to reset the board. Now queued without waiting, the oldest report dropped when the queue is full |
 | `zmk/0004-studio-fix-answers-that-stop-halfway-over-usb.patch` | ZMK Studio over USB: with Zephyr's `device_next` stack its serial port called back without end after the first answer, which left almost no time to prepare the next ones, so Studio showed parts of its interface or none; unlocking or changing something during an answer could hang the keyboard until the watchdog reset it; an answer could lose its last byte, and requests over 30 bytes their end. Fixes all four, with larger buffers |
 | `zmk/0005-studio-tell-what-a-mod-morph-holds.patch` | A key that does something else with Shift, Ctrl or Alt held (a mod-morph, such as Fn+F8) told ZMK Studio only its name; it now also tells its modifiers and what it does with and without them. [ReThink's Studio](docs/studio.md#rethinks-studio) shows them, the official one skips them |
+| `zmk/0006-studio-custom-subsystems.patch` | Lets a module add messages of its own to ZMK Studio's protocol. cormoran's [custom Studio protocol](https://github.com/cormoran/zmk/wiki/Available-Custom-Studio-RPC-aware-Branches), unchanged; ReThink's [settings](docs/settings.md) use it, the official Studio ignores it |
 | `modules/msgs/zmk-studio-messages/0001-behaviors-field-for-what-a-mod-morph-holds.patch` | The field for that in ZMK Studio's message definitions |
+| `modules/msgs/zmk-studio-messages/0002-custom-subsystems.patch` | The messages for `zmk/0006`, also cormoran's |
 
 ## Requirements (Windows)
 
@@ -105,7 +108,7 @@ ZMK and Zephyr sources are under `/zmk-ws` inside the container.
 
 The board ships with MCUboot with USB serial recovery:
 
-1. Hold the pairing button while plugging in USB. With a battery connected, plugging in does not reset the board: instead hold the pairing button for 10 s while the firmware runs and keep holding it. The firmware has the nPM1300 power-cycle the board, because the factory MCUboot ignores the button after a software reset (fixed in Framework's `daisy` branch on 2026-10-16, commit `c4a29622f1`, but not in the bootloader shipped on the boards). The green LED lights and a USB serial port appears (`USB\VID_32AC&PID_0034`).
+1. Hold the pairing button while plugging in USB, and keep holding it until the green LED lights and a USB serial port appears (`USB\VID_32AC&PID_0034`). With USB plugged in already, holding it for 10 s does the same; firmware from before 2026-12-25 with a battery connected knows only that. With a battery, plugging in does not reset the board, so the firmware does: it has the nPM1300 power-cycle it, because the factory MCUboot ignores the button after a software reset (fixed in Framework's `daisy` branch on 2026-10-16, commit `c4a29622f1`, but not in the bootloader shipped on the boards).
 2. Flash:
 
 ```powershell
@@ -159,13 +162,15 @@ All of them log at ZMK debug level. The USB driver logs only warnings (at info l
 │                                registers, matrix, bring-up commands, backlight,
 │                                idle timers (backlight, lock LEDs), pointing stick and
 │                                its key behavior, power off (wired, low battery, unused),
-│                                ble and reset diagnostics shells
+│                                ble and reset diagnostics shells, settings (src/studio/: over
+│                                ZMK Studio)
 ├── include/rethink/             Public API (adapter.h, expander.h, backlight.h, trackpoint.h,
-│                                reset_diag.h)
+│                                settings.h, reset_diag.h)
 ├── include/dt-bindings/rethink/ Keymap constants (trackpoint.h: TP_OFF, TP_ON, TP_TOG, TP_RECAL,
 │                                TP_RATE_UP, TP_RATE_DN, TP_PTS_TOG, TP_SCROLL_TOG)
+├── proto/rethink/               The settings' messages for ZMK Studio
 ├── dts/bindings/                rethink,adapter-ctrl, rethink,pcal6416a, rethink,matrix,
-│                                rethink,backlight, rethink,trackpoint and
+│                                rethink,backlight, rethink,trackpoint, rethink,reset-keys and
 │                                rethink,behavior-trackpoint
 ├── boards/shields/              Shields; rethink_common/ holds the shared dtsi files
 │                                (Control Board, adapter, its matrix and full layout, pointing stick,

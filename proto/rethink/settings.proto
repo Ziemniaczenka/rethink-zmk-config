@@ -1,0 +1,112 @@
+// The keyboard's settings, for ZMK Studio's settings page. Carried by the
+// custom subsystem "rethink__settings" (zmk/custom.proto). Nothing in here is
+// about ReThink's keyboards: the firmware describes each setting and the page
+// is drawn from that.
+//
+// The same life cycle as the keymap's: `set` is in effect at once but not in
+// flash, `save` and `discard` are for everything not saved yet. ZMK's
+// core.reset_settings puts these back to their defaults too.
+//
+// Rules for changes: fields are only added, never renumbered; a client shows an
+// unknown Type as a plain number and skips fields it doesn't know.
+syntax = "proto3";
+
+package rethink.settings;
+
+message Request {
+    oneof request_type {
+        bool list = 1;
+        SetRequest set = 2;
+        bool save = 3;
+        bool discard = 4;
+    }
+}
+
+message Response {
+    oneof response_type {
+        ListResponse list = 1;
+        SetResponse set = 2;
+        // Whether it worked
+        bool save = 3;
+        bool discard = 4;
+    }
+}
+
+message Notification {
+    oneof notification_type {
+        // Changed on the keyboard itself, by a key for instance
+        Value changed = 1;
+        bool unsaved_changes = 2;
+    }
+}
+
+message SetRequest {
+    uint32 id = 1;
+    sint32 value = 2;
+}
+
+message SetResponse {
+    enum Result {
+        OK = 0;
+        // No such setting
+        NOT_FOUND = 1;
+        // Outside its range, or not one of its choices
+        INVALID = 2;
+    }
+    Result result = 1;
+    // In effect now, whether or not the request was carried out
+    sint32 value = 2;
+    bool unsaved_changes = 3;
+}
+
+message Value {
+    uint32 id = 1;
+    sint32 value = 2;
+}
+
+message ListResponse {
+    repeated Group groups = 1;
+    bool unsaved_changes = 2;
+}
+
+message Group {
+    // Stays the same between firmware versions, for exports for instance
+    string key = 1;
+    string name = 2;
+    repeated Setting settings = 3;
+}
+
+enum Type {
+    INT = 0;
+    BOOL = 1;
+    // One of `choices`
+    CHOICE = 2;
+}
+
+message Setting {
+    // For `set` and notifications, on this connection only: a new firmware may
+    // number them differently
+    uint32 id = 1;
+    // Within the group; stays the same between firmware versions
+    string key = 2;
+    string name = 3;
+    string help = 4;
+    string unit = 5;
+    Type type = 6;
+    // Of fixed size: the firmware sizes the message before it sends it, and a
+    // key may change the value in between
+    optional sfixed32 value = 7;
+    sint32 default_value = 8;
+    // INT only
+    sint32 min = 9;
+    sint32 max = 10;
+    repeated Choice choices = 11;
+    // For the few who know what it does
+    bool advanced = 12;
+}
+
+message Choice {
+    sint32 value = 1;
+    // Empty: the value itself
+    string label = 2;
+}

@@ -134,6 +134,22 @@ endchoice
 
 endmenu
 
+config RETHINK_SETTINGS
+	bool
+	help
+	  The registry of settings that change while the keyboard runs
+	  (include/rethink/settings.h). Drivers with such settings select it.
+
+config RETHINK_SETTINGS_STUDIO
+	bool "Settings in ReThink's ZMK Studio"
+	default y
+	depends on RETHINK_SETTINGS
+	depends on ZMK_STUDIO_RPC
+	select ZMK_LOW_PRIORITY_WORK_QUEUE
+	help
+	  Shows the settings in ReThink's ZMK Studio (docs/studio.md), over a
+	  custom RPC subsystem that the official one ignores.
+
 config RETHINK_PAIRING_BUTTON
 	bool "Pairing button selects and clears Bluetooth profiles"
 	default y
@@ -143,14 +159,17 @@ config RETHINK_PAIRING_BUTTON
 	# ZMK_POINTING defaults it to n
 	select INPUT_GPIO_KEYS
 	select REBOOT
+	select ZMK_LOW_PRIORITY_WORK_QUEUE
 	help
 	  Tap: next Bluetooth profile. Hold, then release: clear the active
 	  profile's bond. Both only while Bluetooth is on (mode switch).
 	  Triple tap: unlock the backlight (RETHINK_BACKLIGHT_TAP_UNLOCK, on
-	  the hardware tester only). Long hold:
-	  reboot into MCUboot USB recovery.
+	  the hardware tester only). Held while plugging in USB, or for long
+	  with USB plugged in: reboot into MCUboot USB recovery. Held with Esc
+	  or Delete: the stock keymap or the stock settings (the shield's
+	  rethink,reset-keys node).
 	  Reads Framework's pairing_button gpio-keys node, outside the key
-	  matrix. Holding it while plugging in USB still enters MCUboot recovery.
+	  matrix.
 
 config RETHINK_PAIRING_BUTTON_HOLD_MS
 	int "Hold time to clear the active profile (ms)"
@@ -160,16 +179,26 @@ config RETHINK_PAIRING_BUTTON_HOLD_MS
 	  The bond is cleared when the button is released after this time,
 	  but before RETHINK_PAIRING_BUTTON_RECOVERY_MS.
 
+config RETHINK_PAIRING_BUTTON_USB_RECOVERY
+	bool "Bootloader when held while plugging in USB"
+	default y
+	depends on RETHINK_PAIRING_BUTTON
+	help
+	  With a battery connected, plugging in USB does not reset the board, so
+	  MCUboot does not get to see the button. This resets the board when USB
+	  power comes with the button held, and MCUboot, seeing it still held,
+	  enters USB serial recovery: the same as on a board without a battery.
+	  With RETHINK_MCUBOOT_NEEDS_POWER_CYCLE this is an nPM1300 reset (power
+	  cycle), otherwise a soft reset.
+
 config RETHINK_PAIRING_BUTTON_RECOVERY_MS
-	int "Hold time to reboot into the bootloader (ms, 0 = off)"
+	int "Hold time to reboot into the bootloader with USB plugged in (ms, 0 = off)"
 	default 10000
 	depends on RETHINK_PAIRING_BUTTON
 	help
-	  Resets while the button is still held, so MCUboot sees it and
-	  enters USB serial recovery. Needed with a battery connected, where
-	  plugging in USB does not reset the board. With
-	  RETHINK_MCUBOOT_NEEDS_POWER_CYCLE this is an nPM1300 reset (power
-	  cycle), otherwise a soft reset.
+	  The same without unplugging USB first. Without USB power nothing
+	  happens: a press this long is taken for an accident (in a bag) and
+	  its release no longer clears the profile.
 
 config RETHINK_PAIRING_BUTTON_TAP_WINDOW_MS
 	int "Maximum gap between taps of a multi-tap (ms, 0 = taps act at once)"
@@ -456,6 +485,7 @@ config RETHINK_TRACKPOINT
 	select GPIO
 	select INPUT
 	select POLL
+	select RETHINK_SETTINGS
 	select REGULATOR
 	help
 	  Power, reset, PS/2 link and pointing of the rethink,trackpoint stick.

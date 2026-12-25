@@ -1,0 +1,20 @@
+# Copyright (c) 2026 Ziemniaczenka
+# SPDX-License-Identifier: MIT
+
+description: |
+  The keys that, held together with the Control Board's pairing button, put
+  the keyboard back to stock (src/pairing_button.c): a way back when the
+  keymap changed in ZMK Studio lacks its unlock key. By their positions in the
+  keymap's transform, as ZMK's combos, so no keymap can take them away.
+
+compatible: "rethink,reset-keys"
+
+properties:
+  keymap-position:
+    type: int
+    required: true
+    description: Position of the key for the keymap (Esc)
+  settings-position:
+    type: int
+    required: true
+    description: Position of the key for the settings, such as the stick's (Delete)

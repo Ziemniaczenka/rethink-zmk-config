@@ -139,10 +139,9 @@ BUILD_ASSERT(DT_NUM_INST_STATUS_OKAY(DT_DRV_COMPAT) == 1, "Exactly one rethink,t
 #define TP_PTS_BIT 0x01
 
 // Settings are saved this long after the last change
-#define SAVE_DELAY K_SECONDS(3)
 
 // Report rates (F3 XX)
-static const uint8_t rates[] = {10, 20, 40, 60, 80, 100, 200};
+static const struct rethink_setting_choice rates[] = {{10}, {20}, {40}, {60}, {80}, {100}, {200}};
 
 #define VALID_RATE(r)                                                                              \
     ((r) == 10 || (r) == 20 || (r) == 40 || (r) == 60 || (r) == 80 || (r) == 100 || (r) == 200)
@@ -222,55 +221,94 @@ static uint32_t last_move;
 
 #define SCROLL IS_ENABLED(CONFIG_RETHINK_TRACKPOINT_SCROLL)
 
-static const struct rethink_tp_setting_info infos[] = {
-    [RETHINK_TP_RATE] = {"rate", RATE, 10, 200,
-                         "reports per second on battery: 10, 20, 40, 60, 80, 100, 200"},
-    [RETHINK_TP_RATE_USB] = {"rate_usb", RATE_USB, 10, 200, "reports per second with USB power"},
-    [RETHINK_TP_SENSITIVITY] = {"sensitivity", CONFIG_RETHINK_TRACKPOINT_SENSITIVITY, 0, 255,
-                                "force scale, 128 = x1.0"},
-    [RETHINK_TP_INERTIA] = {"inertia", CONFIG_RETHINK_TRACKPOINT_NEG_INERTIA, 0, 255,
-                            "negative inertia: sharper starts and stops; 0 off"},
-    [RETHINK_TP_SPEED] = {"speed", CONFIG_RETHINK_TRACKPOINT_SPEED, 0, 255,
-                          "upper plateau: about 22 + 4.3 x this counts/s"},
-    [RETHINK_TP_DRIFT_TIME] = {"drift_time", CONFIG_RETHINK_TRACKPOINT_DRIFT_TIME, 1, 255,
-                               "hands off this long (107 ms steps): new zero point"},
-    [RETHINK_TP_PRESS_TO_SELECT] = {"press_to_select",
-                                    IS_ENABLED(CONFIG_RETHINK_TRACKPOINT_PRESS_TO_SELECT), 0, 1,
-                                    "pressing the stick clicks"},
-    [RETHINK_TP_RESET_MS] = {"reset_ms", DT_INST_PROP(0, reset_ms), 1, 1000,
-                             "reset held after power-on, ms (specification: 600)"},
+#define RATES                                                                                      \
+    .type = RETHINK_SETTING_CHOICE, .unit = "/s", .choices = rates,                                \
+    .choices_count = ARRAY_SIZE(rates)
+
+static const struct rethink_setting infos[] = {
+    [RETHINK_TP_RATE] = {.key = "rate",
+                         .name = "Report rate on battery",
+                         .help = "How often the stick reports movement. 80 draws the least; 60, "
+                                 "100 and 200 draw 1-3 mA more.",
+                         RATES,
+                         .def = RATE},
+    [RETHINK_TP_RATE_USB] = {.key = "rate_usb",
+                             .name = "Report rate with USB power",
+                             .help = "The same while USB powers the keyboard, where it costs "
+                                     "no battery.",
+                             RATES,
+                             .def = RATE_USB},
+    [RETHINK_TP_SENSITIVITY] = {.key = "sensitivity",
+                                .name = "Sensitivity",
+                                .help = "How much the pointer moves for the same push. 128 is the "
+                                        "stick's own.",
+                                .def = CONFIG_RETHINK_TRACKPOINT_SENSITIVITY,
+                                .max = 255},
+    [RETHINK_TP_INERTIA] = {.key = "inertia",
+                            .name = "Negative inertia",
+                            .help = "Sharper starts and stops, 0 is off. IBM sticks only.",
+                            .def = CONFIG_RETHINK_TRACKPOINT_NEG_INERTIA,
+                            .max = 255,
+                            .advanced = true},
+    [RETHINK_TP_SPEED] = {.key = "speed",
+                          .name = "Top speed",
+                          .help = "Pointer speed under a firm push. IBM sticks only.",
+                          .def = CONFIG_RETHINK_TRACKPOINT_SPEED,
+                          .max = 255},
+    [RETHINK_TP_DRIFT_TIME] = {.key = "drift_time",
+                               .name = "Drift correction after",
+                               .help = "Hands off this long, and the stick takes its present "
+                                       "position as the middle. IBM sticks only.",
+                               .unit = "x 0.1 s",
+                               .def = CONFIG_RETHINK_TRACKPOINT_DRIFT_TIME,
+                               .min = 1,
+                               .max = 255,
+                               .advanced = true},
+    [RETHINK_TP_PRESS_TO_SELECT] = {.key = "press_to_select",
+                                    .name = "Press to select",
+                                    .help = "Pressing the stick clicks.",
+                                    .type = RETHINK_SETTING_BOOL,
+                                    .def = IS_ENABLED(CONFIG_RETHINK_TRACKPOINT_PRESS_TO_SELECT),
+                                    .max = 1},
+    [RETHINK_TP_RESET_MS] = {.key = "reset_ms",
+                             .name = "Reset after power-on",
+                             .help = "For a stick that doesn't start; the specification says 600.",
+                             .unit = "ms",
+                             .def = DT_INST_PROP(0, reset_ms),
+                             .min = 1,
+                             .max = 1000,
+                             .advanced = true},
 #if SCROLL
-    [RETHINK_TP_MIDDLE_SCROLL] = {"middle_scroll",
-                                  IS_ENABLED(CONFIG_RETHINK_TRACKPOINT_MIDDLE_SCROLL), 0, 1,
-                                  "middle button held: scrolls (0: a plain middle button)"},
-    [RETHINK_TP_SCROLL_DIVISOR] = {"scroll_divisor", CONFIG_RETHINK_TRACKPOINT_SCROLL_DIVISOR, 1,
-                                   255, "stick counts per wheel step"},
-    [RETHINK_TP_SCROLL_DEAD_ZONE] = {"scroll_dead_zone",
-                                     CONFIG_RETHINK_TRACKPOINT_SCROLL_H_DEAD_ZONE, 0, 127,
-                                     "sideways counts per report that don't scroll"},
+    [RETHINK_TP_MIDDLE_SCROLL] = {.key = "middle_scroll",
+                                  .name = "Middle button scrolls",
+                                  .help = "Hold it and push the stick. Off: a plain middle button, "
+                                          "for programs that pan with it.",
+                                  .type = RETHINK_SETTING_BOOL,
+                                  .def = IS_ENABLED(CONFIG_RETHINK_TRACKPOINT_MIDDLE_SCROLL),
+                                  .max = 1},
+    [RETHINK_TP_SCROLL_DIVISOR] = {.key = "scroll_divisor",
+                                   .name = "Scrolling slowness",
+                                   .help = "How far to push for one wheel step: larger scrolls "
+                                           "slower.",
+                                   .def = CONFIG_RETHINK_TRACKPOINT_SCROLL_DIVISOR,
+                                   .min = 1,
+                                   .max = 255},
+    [RETHINK_TP_SCROLL_DEAD_ZONE] = {.key = "scroll_dead_zone",
+                                     .name = "Sideways dead zone",
+                                     .help = "Larger needs a clearer push to the side before it "
+                                             "scrolls sideways.",
+                                     .def = CONFIG_RETHINK_TRACKPOINT_SCROLL_H_DEAD_ZONE,
+                                     .max = 127,
+                                     .advanced = true},
 #endif
 };
 BUILD_ASSERT(ARRAY_SIZE(infos) == RETHINK_TP_SETTINGS);
 
-static atomic_t values[] = {
-    [RETHINK_TP_RATE] = ATOMIC_INIT(RATE),
-    [RETHINK_TP_RATE_USB] = ATOMIC_INIT(RATE_USB),
-    [RETHINK_TP_SENSITIVITY] = ATOMIC_INIT(CONFIG_RETHINK_TRACKPOINT_SENSITIVITY),
-    [RETHINK_TP_INERTIA] = ATOMIC_INIT(CONFIG_RETHINK_TRACKPOINT_NEG_INERTIA),
-    [RETHINK_TP_SPEED] = ATOMIC_INIT(CONFIG_RETHINK_TRACKPOINT_SPEED),
-    [RETHINK_TP_DRIFT_TIME] = ATOMIC_INIT(CONFIG_RETHINK_TRACKPOINT_DRIFT_TIME),
-    [RETHINK_TP_PRESS_TO_SELECT] =
-        ATOMIC_INIT(IS_ENABLED(CONFIG_RETHINK_TRACKPOINT_PRESS_TO_SELECT)),
-    [RETHINK_TP_RESET_MS] = ATOMIC_INIT(DT_INST_PROP(0, reset_ms)),
-#if SCROLL
-    [RETHINK_TP_MIDDLE_SCROLL] = ATOMIC_INIT(IS_ENABLED(CONFIG_RETHINK_TRACKPOINT_MIDDLE_SCROLL)),
-    [RETHINK_TP_SCROLL_DIVISOR] = ATOMIC_INIT(CONFIG_RETHINK_TRACKPOINT_SCROLL_DIVISOR),
-    [RETHINK_TP_SCROLL_DEAD_ZONE] = ATOMIC_INIT(CONFIG_RETHINK_TRACKPOINT_SCROLL_H_DEAD_ZONE),
-#endif
-};
-BUILD_ASSERT(ARRAY_SIZE(values) == RETHINK_TP_SETTINGS);
+static void setting_changed(size_t s);
 
-static int setting(enum rethink_tp_setting s) { return atomic_get(&values[s]); }
+RETHINK_SETTINGS_GROUP_DEFINE(rethink_settings_tp, "tp", "Pointing stick", infos, setting_changed);
+
+static int setting(enum rethink_tp_setting s) { return rethink_setting_get(&rethink_settings_tp, s); }
 
 // The stick's settings in its RAM, with its power-on values
 static const struct {
@@ -1136,7 +1174,7 @@ int rethink_tp_recalibrate(void) {
 
 int rethink_tp_rate_now(void) { return pointing ? rate_now : 0; }
 
-const struct rethink_tp_setting_info *rethink_tp_setting_info(enum rethink_tp_setting s) {
+const struct rethink_setting *rethink_tp_setting_info(enum rethink_tp_setting s) {
     return s < RETHINK_TP_SETTINGS ? &infos[s] : NULL;
 }
 
@@ -1144,139 +1182,48 @@ int rethink_tp_setting_get(enum rethink_tp_setting s) {
     return s < RETHINK_TP_SETTINGS ? setting(s) : 0;
 }
 
-static bool setting_valid(enum rethink_tp_setting s, int value) {
-    if (s >= RETHINK_TP_SETTINGS || value < infos[s].min || value > infos[s].max) {
-        return false;
-    }
-    if (s != RETHINK_TP_RATE && s != RETHINK_TP_RATE_USB) {
-        return true;
-    }
-    for (size_t i = 0; i < ARRAY_SIZE(rates); i++) {
-        if (rates[i] == value) {
-            return true;
-        }
-    }
-    return false;
-}
-
 static bool stick_setting(enum rethink_tp_setting s) {
     return s >= RETHINK_TP_SENSITIVITY && s <= RETHINK_TP_PRESS_TO_SELECT;
 }
 
 #if IS_ENABLED(CONFIG_SETTINGS)
-#define SETTINGS_ROOT "rethink/tp"
-
-// Settings not saved yet, one bit each
-static atomic_t unsaved;
-
-// A setting at its default is deleted, so a new Kconfig default applies
-static void save(struct k_work *work) {
-    atomic_val_t mask = atomic_clear(&unsaved);
-
-    for (int s = 0; s < RETHINK_TP_SETTINGS; s++) {
-        if (!(mask & BIT(s))) {
-            continue;
-        }
-
-        char key[48];
-        int32_t value = setting(s);
-        int err;
-
-        snprintk(key, sizeof(key), SETTINGS_ROOT "/%s", infos[s].name);
-        if (value == infos[s].def) {
-            err = settings_delete(key);
-        } else {
-            err = settings_save_one(key, &value, sizeof(value));
-        }
-        if (err && err != -ENOENT) {
-            LOG_ERR("Failed to save %s (%d)", key, err);
-        }
-    }
-}
-
-static K_WORK_DELAYABLE_DEFINE(save_work, save);
-
-static void save_later(atomic_val_t mask) {
-    atomic_or(&unsaved, mask);
-    k_work_reschedule(&save_work, SAVE_DELAY);
-}
-
 // Settings loaded at boot (main(), before the stick starts)
 static K_SEM_DEFINE(settings_loaded, 0, 1);
 
-static int tp_settings_set(const char *name, size_t len, settings_read_cb read_cb,
-                           void *cb_arg) {
+// The settings themselves are the registry's (src/settings.c), this only the
+// switch-on mark; the more exact name wins
+static int guard_load(const char *name, size_t len, settings_read_cb read_cb, void *cb_arg) {
 #if GUARD
-    const char *rest;
-
-    if (settings_name_steq(name, "guard", &rest) && !rest) {
-        return len == sizeof(guard) && read_cb(cb_arg, &guard, sizeof(guard)) == sizeof(guard)
-                   ? 0
-                   : -EINVAL;
+    if (len != sizeof(guard) || read_cb(cb_arg, &guard, sizeof(guard)) != sizeof(guard)) {
+        return -EINVAL;
     }
 #endif
-    for (int s = 0; s < RETHINK_TP_SETTINGS; s++) {
-        const char *next;
-        int32_t value;
-
-        if (!settings_name_steq(name, infos[s].name, &next) || next) {
-            continue;
-        }
-        if (len != sizeof(value) || read_cb(cb_arg, &value, sizeof(value)) != sizeof(value)) {
-            return -EINVAL;
-        }
-        if (setting_valid(s, value)) {
-            atomic_set(&values[s], value);
-        } else {
-            LOG_WRN("Saved %s %d out of range: default %d", infos[s].name, value, infos[s].def);
-        }
-        return 0;
-    }
-    return -ENOENT;
+    return 0;
 }
 
-static int tp_settings_commit(void) {
+static int all_loaded(void) {
     k_sem_give(&settings_loaded);
     return 0;
 }
 
-SETTINGS_STATIC_HANDLER_DEFINE(rethink_tp, SETTINGS_ROOT, NULL, tp_settings_set,
-                               tp_settings_commit, NULL);
-#else
-static void save_later(atomic_val_t mask) {}
+SETTINGS_STATIC_HANDLER_DEFINE(rethink_tp, "rethink/tp/guard", NULL, guard_load, all_loaded, NULL);
 #endif
 
-int rethink_tp_setting_set(enum rethink_tp_setting s, int value) {
-    if (!setting_valid(s, value)) {
-        return -EINVAL;
-    }
-    if (atomic_set(&values[s], value) == value) {
-        return 0;
-    }
-
-    save_later(BIT(s));
-    if (s == RETHINK_TP_RATE || s == RETHINK_TP_RATE_USB) {
-        LOG_INF("%d reports/s %s%s", value, s == RETHINK_TP_RATE ? "on battery" : "with USB power",
-                slow_idle() ? ", 80 while still" : "");
-    } else {
-        LOG_INF("%s %d", infos[s].name, value);
-    }
+// The stick's own while pointing: the thread writes them to it
+static void setting_changed(size_t s) {
     if (stick_setting(s)) {
         atomic_set(&stick_changed, 1);
     }
     if (s == RETHINK_TP_RATE || s == RETHINK_TP_RATE_USB || stick_setting(s)) {
         post_request(REQ_CONFIG);
     }
-    return 0;
 }
 
-void rethink_tp_settings_reset(void) {
-    for (int s = 0; s < RETHINK_TP_SETTINGS; s++) {
-        rethink_tp_setting_set(s, infos[s].def);
-    }
-    // Including values saved under an older default
-    save_later(BIT_MASK(RETHINK_TP_SETTINGS));
+int rethink_tp_setting_set(enum rethink_tp_setting s, int value) {
+    return rethink_setting_set(&rethink_settings_tp, s, value, RETHINK_SETTING_KEEP);
 }
+
+void rethink_tp_settings_reset(void) { rethink_settings_reset(&rethink_settings_tp); }
 
 // One step along rates[] for the rate in effect, stopping at either end
 static int rate_step(int step) {
@@ -1284,8 +1231,9 @@ static int rate_step(int step) {
     int rate = setting(s);
 
     for (int i = 0; i < (int)ARRAY_SIZE(rates); i++) {
-        if (rates[i] == rate) {
-            return rethink_tp_setting_set(s, rates[CLAMP(i + step, 0, (int)ARRAY_SIZE(rates) - 1)]);
+        if (rates[i].value == rate) {
+            i = CLAMP(i + step, 0, (int)ARRAY_SIZE(rates) - 1);
+            return rethink_tp_setting_set(s, rates[i].value);
         }
     }
     return -EINVAL;
