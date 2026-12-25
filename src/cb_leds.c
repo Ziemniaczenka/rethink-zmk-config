@@ -9,7 +9,10 @@
 //
 // 0. Feedback to a key (rethink_cb_leds_anim, _bar), a second or less: the
 //    two middle white LEDs for the pointing stick, the outer two for the
-//    embedded keypad, a bar for the backlight.
+//    embedded keypad, a bar for the backlight. Also switching on (a sweep from
+//    LED 1 to 4: right to left), off (4 to 1) and plugging in USB (filling up
+//    from 1, then down to the battery level). Off shows as soon as the switch
+//    moves or USB goes; all LEDs stay dark until src/wired_off.c powers off.
 // 1. Errors (rethink_cb_leds_error, numbers in rethink/cb_leds.h): red, the
 //    number in binary on the white LEDs (LED 1 = 1, 2 = 2, 3 = 4, 4 = 8), one
 //    number after the other, 1 s on and 1 s off. For
@@ -21,7 +24,7 @@
 //    a short red flash every 5 s.
 // 3. Charging (USB power): amber breathing while the nPM1300 charges, slow
 //    green breathing once it is done; nothing with charging off or no cell.
-// 4. Battery level (on plugging in USB, &cbl CBL_BATTERY, "leds battery"):
+// 4. Battery level (at start, on plugging in USB, &cbl CBL_BATTERY, "leds battery"):
 //    one white LED per started quarter, the last one dimmed to the rest.
 // 5. Connecting (after start, a profile change, the switch to Bluetooth, or a
 //    key pressed while no host takes it): the profile's white LED pulses,
@@ -37,6 +40,7 @@
 // status each second (read from what the fuel gauge last fetched: no I2C).
 
 #include <stdlib.h>
+#include <string.h>
 
 #include <zephyr/device.h>
 #include <zephyr/drivers/pwm.h>
@@ -88,6 +92,9 @@ LOG_MODULE_REGISTER(rethink_cb_leds, CONFIG_ZMK_LOG_LEVEL);
 #define POLL_MS 1000
 #define FADE_MS 300
 #define BATTERY_SHOW_MS 3000
+// After the start's sweep: short, the profile is waiting
+#define BATTERY_START_MS 1000
+#define BATTERY_USB_MS 2000
 #define PULSE_MS 1600
 #define CHARGE_BREATHE_MS 3000
 // Slower, and not solid: MCUboot's recovery lights the same green
@@ -98,6 +105,10 @@ LOG_MODULE_REGISTER(rethink_cb_leds, CONFIG_ZMK_LOG_LEVEL);
 #define ERROR_HALF_MS 1000
 // Framework-cb's mode switch work has run by then
 #define MODE_SETTLE_MS 100
+// USB found this soon after boot was there already: the start's animation does
+#define USB_AT_START_MS 2500
+// The level is saved when it moved this much, for the next start
+#define SOC_SAVE_STEP 5
 // Readings in a row under (or over, with the hysteresis) the threshold
 #define LOW_READINGS 3
 #define LOW_HYST_MV 100
@@ -144,8 +155,13 @@ static bool forget_past;
 static bool low_battery;
 static int low_count;
 static bool was_connected;
+// The level last saved (settings "rethink_cbl/soc"), -1 for none
+static int saved_soc = -1;
 static int profile = -1;
 static bool dead;
+// Wired mode without USB: about to be powered off (src/wired_off.c), dark after
+// the sweep
+static bool leaving;
 // Pulses last set, to skip unchanged channels
 static uint32_t last_pulse[N_LEDS];
 static bool pwm_ready;
@@ -220,10 +236,20 @@ static const struct {
     [RETHINK_ANIM_KEYPAD_OFF] = ANIM(keypad_off, ANIM_ENDS),
 };
 
+// Sweep: each LED rises and fades, SWEEP_STEP_MS after the one before it
+#define SWEEP_STEP_MS 45
+#define SWEEP_RISE_MS 40
+#define SWEEP_FALL_MS 140
+#define SWEEP_MS (3 * SWEEP_STEP_MS + SWEEP_RISE_MS + SWEEP_FALL_MS)
+// USB: all four fill up, then drop to the battery level
+#define USB_FILL_MS 400
+#define USB_DROP_MS 200
+
 // Longest ANIM_HOLDS or ANIM_LOOPS, should nothing replace it
 #define ANIM_MAX_MS 4000
 
 static enum rethink_anim anim;
+// 0 until its first frame, so a work queue busy at boot can't swallow a sweep
 static int64_t anim_start;
 
 // The bar, in 1/255 LEDs: from the last level to the new one, then a moment
@@ -319,6 +345,8 @@ static void white_profile(struct frame *f, uint8_t level) {
     f->white_used = true;
 }
 
+// The fuel gauge has a level only a second or more after boot, but measures the
+// cell's voltage at once: with a cell there, the level saved last until then
 static int soc_pct(void) {
 #if DT_HAS_CHOSEN(zmk_battery)
     struct sensor_value val;
@@ -326,8 +354,19 @@ static int soc_pct(void) {
     if (sensor_channel_get(battery, SENSOR_CHAN_GAUGE_STATE_OF_CHARGE, &val) == 0) {
         return CLAMP(val.val1, 0, 100);
     }
+    if (sensor_channel_get(battery, SENSOR_CHAN_GAUGE_VOLTAGE, &val) == 0) {
+        return saved_soc;
+    }
 #endif
     return -1;
+}
+
+// White LED i (0-3) at a battery level: one per started quarter, the top one at
+// least faintly
+static uint8_t battery_level(int i, int pct) {
+    int part = pct - 25 * i;
+
+    return part <= 0 ? 0 : part >= 25 ? 255 : MAX(part * 255 / 25, 40);
 }
 
 // With the lock held. A new error shows from its start.
@@ -355,8 +394,59 @@ static void check_charger(void) {
 #endif
 }
 
+// Levels of a sweep, from LED 1 to 4 or back; false once it is over
+static bool sweep(struct frame *f, int t, bool back) {
+    for (int i = 0; i < 4; i++) {
+        int at = t - SWEEP_STEP_MS * (back ? 3 - i : i);
+        int level = at < SWEEP_RISE_MS ? 255 * at / SWEEP_RISE_MS
+                                       : 255 - 255 * (at - SWEEP_RISE_MS) / SWEEP_FALL_MS;
+
+        f->level[LED_W1 + i] = CLAMP(level, 0, 255);
+    }
+    return t < SWEEP_MS;
+}
+
+static bool usb_fill(struct frame *f, int t) {
+    int pct = soc_pct();
+
+    for (int i = 0; i < 4; i++) {
+        int target = battery_level(i, pct);
+
+        f->level[LED_W1 + i] =
+            t < USB_FILL_MS
+                ? CLAMP(4 * 255 * t / USB_FILL_MS - 255 * i, 0, 255)
+                : 255 - (255 - target) * MIN(t - USB_FILL_MS, USB_DROP_MS) / USB_DROP_MS;
+    }
+    return t < USB_FILL_MS + USB_DROP_MS;
+}
+
+// Start, off, USB: no step tables
+static void layer_power_anim(struct frame *f, int t) {
+    if (!(anim == RETHINK_ANIM_USB ? usb_fill(f, t) : sweep(f, t, anim == RETHINK_ANIM_OFF))) {
+        // The layers below from this frame on
+        memset(&f->level[LED_W1], 0, 4);
+        anim = RETHINK_ANIM_NONE;
+        return;
+    }
+    f->white_used = true;
+    want(f, TICK_MS);
+}
+
 // Clears anim once it is over
 static void layer_anim(struct frame *f, int64_t now) {
+    if (anim_start == 0) {
+        anim_start = now;
+        if (anim == RETHINK_ANIM_START) {
+            battery_until = now + SWEEP_MS + BATTERY_START_MS;
+        } else if (anim == RETHINK_ANIM_USB) {
+            battery_until = now + USB_FILL_MS + USB_DROP_MS + BATTERY_USB_MS;
+        }
+    }
+    if (anims[anim].count == 0) {
+        layer_power_anim(f, now - anim_start);
+        return;
+    }
+
     int count = anims[anim].count;
     int end = anims[anim].end;
     int t = now - anim_start;
@@ -408,7 +498,7 @@ static void layer_bar(struct frame *f, int64_t now) {
 
 static void layer_errors(struct frame *f, int64_t now) {
     int count = __builtin_popcount(errors);
-    int t = now - error_start;
+    int t = MAX(now - error_start, 0);
     int slot = (t / (2 * ERROR_HALF_MS)) % count;
     int code = 0;
 
@@ -467,17 +557,17 @@ static void layer_charging(struct frame *f, int64_t now) {
 
 static void layer_battery(struct frame *f, int64_t now) {
     int pct = soc_pct();
+    int left = battery_until - now;
 
-    if (pct >= 0) {
-        for (int i = 0; i < 4; i++) {
-            int part = pct - 25 * i;
-
-            // The top LED at least faintly
-            f->level[LED_W1 + i] = part <= 0 ? 0 : part >= 25 ? 255 : MAX(part * 255 / 25, 40);
-        }
+    // No level (no cell, or none saved before this start): not in the way
+    if (pct < 0) {
+        return;
+    }
+    for (int i = 0; i < 4; i++) {
+        f->level[LED_W1 + i] = battery_level(i, pct) * MIN(left, FADE_MS) / FADE_MS;
     }
     f->white_used = true;
-    want(f, battery_until - now);
+    want(f, left > FADE_MS ? left - FADE_MS : TICK_MS);
 }
 
 static void layer_connecting(struct frame *f, int64_t now) {
@@ -517,6 +607,12 @@ static void compose(struct frame *f, int64_t now) {
 
     *f = (struct frame){0};
 
+    if (leaving) {
+        if (anim == RETHINK_ANIM_OFF) {
+            layer_anim(f, now);
+        }
+        return;
+    }
     if (usb_powered()) {
         check_charger();
     }
@@ -624,7 +720,7 @@ void rethink_cb_leds_anim(enum rethink_anim a) {
     }
     k_mutex_lock(&lock, K_FOREVER);
     anim = a;
-    anim_start = k_uptime_get();
+    anim_start = 0;
     bar_on = false;
     k_mutex_unlock(&lock);
     kick();
@@ -669,12 +765,46 @@ void rethink_cb_leds_battery_mv(int mv) {
     } else {
         low_count = 0;
     }
+
+    int pct = soc_pct();
+    bool save = pct >= 0 && (saved_soc < 0 || abs(pct - saved_soc) >= SOC_SAVE_STEP);
+
+    if (save) {
+        saved_soc = pct;
+    }
     k_mutex_unlock(&lock);
 
+    if (save && IS_ENABLED(CONFIG_SETTINGS)) {
+        uint8_t v = pct;
+
+        settings_save_one("rethink_cbl/soc", &v, sizeof(v));
+    }
     if (low_battery != was) {
         LOG_INF("Low battery %s at %d mV", low_battery ? "on" : "off", mv);
         kick();
     }
+}
+
+// Drawn here: the caller may be on the system work queue, where tick() runs
+void rethink_cb_leds_farewell(void) {
+    k_mutex_lock(&lock, K_FOREVER);
+    dead = true;
+    k_mutex_unlock(&lock);
+    // Shown already when the switch moved
+    if (!pwm_ready || leaving) {
+        return;
+    }
+
+    int64_t start = k_uptime_get();
+    bool on;
+
+    do {
+        struct frame f = {0};
+
+        on = sweep(&f, k_uptime_get() - start, true);
+        apply(&f);
+        k_msleep(TICK_MS);
+    } while (on);
 }
 
 void rethink_cb_leds_off(void) {
@@ -690,6 +820,14 @@ void rethink_cb_leds_off(void) {
         // The PWMs stop at the end of a period
         k_msleep(1);
     }
+}
+
+// With the lock held: wired mode without USB, or not any more
+static void set_leaving(bool on) {
+    if (on && !leaving) {
+        rethink_cb_leds_anim(RETHINK_ANIM_OFF);
+    }
+    leaving = on;
 }
 
 static int cb_leds_listener(const zmk_event_t *eh) {
@@ -721,11 +859,18 @@ static int cb_leds_listener(const zmk_event_t *eh) {
     if (uc) {
         bool powered = uc->conn_state != ZMK_USB_CONN_NONE;
 
+        if (powered) {
+            set_leaving(false);
+        } else if (was_powered && !bt_mode()) {
+            set_leaving(true);
+        }
         if (powered && !was_powered) {
-            battery_until = now + BATTERY_SHOW_MS;
-            // Standing errors once more
-            error_start = now;
-            error_until = now + ERROR_MS;
+            if (now > USB_AT_START_MS) {
+                rethink_cb_leds_anim(RETHINK_ANIM_USB);
+            }
+            // Standing errors once more, after the animation
+            error_start = now + USB_FILL_MS + USB_DROP_MS;
+            error_until = error_start + ERROR_MS;
             forget_past = errors & PAST_ERRORS;
             // Over USB the readings drop under the threshold no more
             low_battery = false;
@@ -775,8 +920,27 @@ ZMK_SUBSCRIPTION(rethink_cb_leds, zmk_usb_conn_state_changed);
 // The switch to Bluetooth changes no endpoint until a host connects, so it is
 // followed here (framework-cb's mode_switch.c acts on the same event)
 static void mode_changed(struct k_work *work) {
+    static bool started;
+
     k_mutex_lock(&lock, K_FOREVER);
-    show_profile(k_uptime_get(), true);
+    // Not at the start: USB may not have reported its power yet
+    bool off = started && !bt_mode() && !usb_powered();
+    // Back on before the power went
+    bool on = !started || (leaving && !off);
+
+    started = true;
+    set_leaving(off);
+    if (!off) {
+        show_profile(k_uptime_get(), true);
+    }
+    if (on) {
+        rethink_cb_leds_anim(RETHINK_ANIM_START);
+        // Their full time after it
+        profile_until += SWEEP_MS + BATTERY_START_MS;
+        if (connecting_until) {
+            connecting_until += SWEEP_MS + BATTERY_START_MS;
+        }
+    }
     k_mutex_unlock(&lock);
     kick();
 }
@@ -820,7 +984,20 @@ static int cb_leds_commit(void) {
 }
 
 #if IS_ENABLED(CONFIG_SETTINGS)
-SETTINGS_STATIC_HANDLER_DEFINE(rethink_cb_leds, "rethink_cbl", NULL, NULL, cb_leds_commit, NULL);
+static int cb_leds_set(const char *name, size_t len, settings_read_cb read, void *arg) {
+    uint8_t v;
+
+    if (!settings_name_steq(name, "soc", NULL) || len != sizeof(v)) {
+        return -ENOENT;
+    }
+    if (read(arg, &v, sizeof(v)) == sizeof(v) && v <= 100) {
+        saved_soc = v;
+    }
+    return 0;
+}
+
+SETTINGS_STATIC_HANDLER_DEFINE(rethink_cb_leds, "rethink_cbl", NULL, cb_leds_set, cb_leds_commit,
+                               NULL);
 #else
 SYS_INIT(cb_leds_commit, APPLICATION, 99);
 #endif
@@ -959,7 +1136,8 @@ SHELL_STATIC_SUBCMD_SET_CREATE(
     SHELL_CMD(battery, NULL, "Show the battery level on the white LEDs", cmd_battery),
     SHELL_CMD_ARG(anim, NULL,
                   "<n>: 1 stick starting, 2 on, 3 off, 4 recalibrating, 5 done, 6 failed, "
-                  "7 scroll, 8 plain middle, 9 press-to-select on, 10 off, 11 keypad on, 12 off",
+                  "7 scroll, 8 plain middle, 9 press-to-select on, 10 off, 11 keypad on, 12 off, "
+                  "13 switched on, 14 off, 15 USB plugged in",
                   cmd_anim, 2, 0),
     SHELL_CMD_ARG(bar, NULL, "<from %> <to %>: the backlight's bar", cmd_bar, 3, 0),
     SHELL_CMD_ARG(error, NULL, "<1-15> [0|1]: set or clear an error code", cmd_error, 2, 1),

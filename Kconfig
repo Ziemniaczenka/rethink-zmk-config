@@ -192,8 +192,8 @@ config RETHINK_CB_LEDS
 	  One manager for the white LEDs (PWM20) and the RGB LED (PWM21),
 	  dimmed by PWM. By priority: feedback to keys (pointing stick,
 	  backlight, keypad layer), error codes, low battery, charging
-	  (amber breathing, green when full), the battery level (on plugging
-	  in USB or &cbl CBL_BATTERY), connecting (the profile's LED pulsing,
+	  (amber breathing, slow green when full), the battery level (at
+	  start, on plugging in USB or &cbl CBL_BATTERY), connecting (the profile's LED pulsing,
 	  blinking while unpaired), the profile and blue after connecting.
 	  Replaces framework-cb's FRAMEWORK_CB_STATUS_LED, which the rethink
 	  shields default to n. See src/cb_leds.c.
@@ -767,7 +767,7 @@ config RETHINK_BACKLIGHT_RESTORE
 	bool "Restore the backlight's last step at each start"
 	depends on ZMK_BACKLIGHT
 	help
-	  ZMK saves the backlight's state a minute after a change
+	  ZMK saves the backlight's state 3 s after a change
 	  (ZMK_SETTINGS_SAVE_DEBOUNCE) and loads it at each start. n: each
 	  start begins as the first, per ZMK_BACKLIGHT_ON_START and
 	  ZMK_BACKLIGHT_BRT_START (off on the FFC2 shields). Either way the

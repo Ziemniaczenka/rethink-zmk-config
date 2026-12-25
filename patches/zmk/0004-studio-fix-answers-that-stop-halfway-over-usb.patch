@@ -1,0 +1,201 @@
+studio: fix answers that stop halfway over the device_next CDC ACM class
+
+ZMK Studio over USB loaded only parts of its interface, or none.
+
+- The UART transport never disabled the TX interrupt. Zephyr's device_next
+  CDC ACM class calls back for as long as it is enabled and there is room,
+  from the system work queue: after the first answer the queue called back
+  without end, and the RPC thread, of the lowest priority, ran only while
+  something else made the queue sleep. Now disabled once nothing is left, or
+  when nothing is taken (USB suspended).
+- With the TX buffer full, the RPC thread spun, holding the transport's
+  mutex. A notification raised on the system work queue meanwhile (unlocking,
+  the first change) waited for that mutex, and so did the work queue that
+  empties the buffer: a deadlock, until a watchdog resets the board. The same
+  with a host that stopped reading. Now it sleeps, gives a message up after
+  200 ms without progress, and a notification waits 100 ms at most. Use with
+  CONFIG_USBD_CDC_ACM_WORKQUEUE=y, so that the buffer empties while the
+  system work queue waits.
+- An answer's last byte (EOF) was lost if the TX buffer was full just then,
+  and the host waited for it forever. It waits for room now.
+- A failed encoding returned with the mutex locked.
+- Requests over 30 bytes lost their end: the RX buffer's default goes from 30
+  to 512 bytes (a high-speed USB packet), the TX buffer's from 64 to 1024.
+
+Applies to petejohanson/zmk 5565f21 after framework-cb's patches 0003 and
+0005.
+
+diff --git a/app/src/studio/Kconfig b/app/src/studio/Kconfig
+index 3a4a972..33bc4d0 100644
+--- a/app/src/studio/Kconfig
++++ b/app/src/studio/Kconfig
+@@ -100,11 +100,11 @@ config ZMK_STUDIO_RPC_THREAD_STACK_SIZE
+ 
+ config ZMK_STUDIO_RPC_RX_BUF_SIZE
+     int "RX Buffer Size"
+-    default 30
++    default 512
+ 
+ config ZMK_STUDIO_RPC_TX_BUF_SIZE
+     int "TX Buffer Size"
+-    default 64
++    default 1024
+ 
+ endif
+ 
+diff --git a/app/src/studio/rpc.c b/app/src/studio/rpc.c
+index e79b556..ae3e06d 100644
+--- a/app/src/studio/rpc.c
++++ b/app/src/studio/rpc.c
+@@ -119,6 +119,23 @@ RING_BUF_DECLARE(rpc_tx_buf, CONFIG_ZMK_STUDIO_RPC_TX_BUF_SIZE);
+ 
+ struct ring_buf *zmk_rpc_get_tx_buf(void) { return &rpc_tx_buf; }
+ 
++// How long a full TX buffer may stay full before the message is given up: nobody reads the other end
++#define TX_STALL_MS 200
++// Notifications come from the system work queue, which must not wait for a stalled response
++#define NOTIFICATION_LOCK_TIMEOUT K_MSEC(100)
++
++// The transport empties the buffer from another thread, so sleep, not spin
++static bool wait_for_tx_room(void) {
++    for (int ms = 0; ring_buf_space_get(&rpc_tx_buf) == 0; ms++) {
++        if (ms >= TX_STALL_MS) {
++            return false;
++        }
++        k_msleep(1);
++    }
++
++    return true;
++}
++
+ static bool rpc_tx_buffer_write(pb_ostream_t *stream, const uint8_t *buf, size_t count) {
+     void *user_data = stream->state;
+     size_t written = 0;
+@@ -131,6 +148,10 @@ static bool rpc_tx_buffer_write(pb_ostream_t *stream, const uint8_t *buf, size_t
+         uint32_t claim_len = ring_buf_put_claim(&rpc_tx_buf, &write_buf, count - written);
+ 
+         if (claim_len == 0) {
++            if (!wait_for_tx_room()) {
++                LOG_WRN("Nobody reads the response, dropping it");
++                return false;
++            }
+             continue;
+         }
+ 
+@@ -176,8 +197,22 @@ static pb_ostream_t pb_ostream_for_tx_buf(void *user_data) {
+     return stream;
+ }
+ 
+-static int send_response(const zmk_studio_Response *resp) {
+-    k_mutex_lock(&rpc_transport_mutex, K_FOREVER);
++static bool send_framing_byte(uint8_t byte, bool msg_done, void *user_data) {
++    if (!wait_for_tx_room()) {
++        return false;
++    }
++
++    ring_buf_put(&rpc_tx_buf, &byte, 1);
++    selected_transport->tx_notify(&rpc_tx_buf, 1, msg_done, user_data);
++    return true;
++}
++
++static int send_response(const zmk_studio_Response *resp, k_timeout_t lock_timeout) {
++    int ret = 0;
++
++    if (k_mutex_lock(&rpc_transport_mutex, lock_timeout) < 0) {
++        return -EBUSY;
++    }
+ 
+     if (!selected_transport) {
+         goto exit;
+@@ -187,10 +222,10 @@ static int send_response(const zmk_studio_Response *resp) {
+ 
+     pb_ostream_t stream = pb_ostream_for_tx_buf(user_data);
+ 
+-    uint8_t framing_byte = FRAMING_SOF;
+-    ring_buf_put(&rpc_tx_buf, &framing_byte, 1);
+-
+-    selected_transport->tx_notify(&rpc_tx_buf, 1, false, user_data);
++    if (!send_framing_byte(FRAMING_SOF, false, user_data)) {
++        ret = -EIO;
++        goto exit;
++    }
+ 
+     /* Now we are ready to encode the message! */
+     bool status = pb_encode(&stream, &zmk_studio_Response_msg, resp);
+@@ -199,17 +234,17 @@ static int send_response(const zmk_studio_Response *resp) {
+ #if !IS_ENABLED(CONFIG_NANOPB_NO_ERRMSG)
+         LOG_ERR("Failed to encode the message %s", stream.errmsg);
+ #endif // !IS_ENABLED(CONFIG_NANOPB_NO_ERRMSG)
+-        return -EINVAL;
++        ret = -EINVAL;
++        goto exit;
+     }
+ 
+-    framing_byte = FRAMING_EOF;
+-    ring_buf_put(&rpc_tx_buf, &framing_byte, 1);
+-
+-    selected_transport->tx_notify(&rpc_tx_buf, 1, true, user_data);
++    if (!send_framing_byte(FRAMING_EOF, true, user_data)) {
++        ret = -EIO;
++    }
+ 
+ exit:
+     k_mutex_unlock(&rpc_transport_mutex);
+-    return 0;
++    return ret;
+ }
+ 
+ static void rpc_main(void) {
+@@ -226,7 +261,7 @@ static void rpc_main(void) {
+         if (status) {
+             zmk_studio_Response resp = handle_request(&req);
+ 
+-            int err = send_response(&resp);
++            int err = send_response(&resp, K_FOREVER);
+ #if IS_ENABLED(CONFIG_THREAD_ANALYZER)
+             thread_analyzer_print(0);
+ #endif // IS_ENABLED(CONFIG_THREAD_ANALYZER)
+@@ -325,7 +360,11 @@ static int studio_rpc_listener_cb(const zmk_event_t *eh) {
+         zmk_studio_Response resp = zmk_studio_Response_init_zero;
+         resp.which_type = zmk_studio_Response_notification_tag;
+         resp.type.notification = rpc_notify->notification;
+-        send_response(&resp);
++
++        int err = send_response(&resp, NOTIFICATION_LOCK_TIMEOUT);
++        if (err < 0) {
++            LOG_WRN("Failed to send the RPC notification %d", err);
++        }
+         return ZMK_EV_EVENT_BUBBLE;
+     }
+ 
+diff --git a/app/src/studio/uart_rpc_transport.c b/app/src/studio/uart_rpc_transport.c
+index 0e636ad..edf5237 100644
+--- a/app/src/studio/uart_rpc_transport.c
++++ b/app/src/studio/uart_rpc_transport.c
+@@ -122,7 +122,7 @@ static void serial_cb(const struct device *dev, void *user_data) {
+ 
+     if (uart_irq_tx_ready(uart_dev)) {
+         struct ring_buf *tx_buf = zmk_rpc_get_tx_buf();
+-        uint32_t len;
++        uint32_t len, total = 0;
+         while ((len = ring_buf_size_get(tx_buf)) > 0) {
+             uint8_t *buf;
+             uint32_t claim_len = ring_buf_get_claim(tx_buf, &buf, tx_buf->size);
+@@ -134,6 +134,17 @@ static void serial_cb(const struct device *dev, void *user_data) {
+             int sent = uart_fifo_fill(uart_dev, buf, claim_len);
+ 
+             ring_buf_get_finish(tx_buf, MAX(sent, 0));
++
++            if (sent <= 0) {
++                break;
++            }
++            total += sent;
++        }
++
++        // Nothing left, or nothing taken (USB suspended): the CDC ACM class
++        // would call back without end. tx_notify() enables it again.
++        if (total == 0 || ring_buf_is_empty(tx_buf)) {
++            uart_irq_tx_disable(uart_dev);
+         }
+     }
+ }

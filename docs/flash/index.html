@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<!-- Copyright (c) 2026 Ziemniaczenka, SPDX-License-Identifier: MIT -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ReThink: update the firmware</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: light-dark(#f6f5f3, #161616);
+    --card: light-dark(#fff, #212121);
+    --text: light-dark(#1c1c1c, #ececec);
+    --dim: light-dark(#5c5c5c, #a8a8a8);
+    --line: light-dark(#dcdad6, #383838);
+    --red: light-dark(#c8141e, #ff5a5f);
+    --ok: light-dark(#1b7a3a, #5fd38a);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 17px/1.55 system-ui, sans-serif; }
+  main { max-width: 40rem; margin: 0 auto; padding: 3rem 1.25rem; }
+  h1 { font-size: 1.9rem; line-height: 1.2; margin: 0 0 .5rem; }
+  h2 { font-size: 1.1rem; margin: 0 0 .4rem; }
+  p { margin: 0 0 .75rem; }
+  a { color: inherit; }
+  .dim { color: var(--dim); }
+  ol { list-style: none; margin: 2rem 0; padding: 0; }
+  li { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 1.1rem 1.25rem; margin-bottom: .75rem; }
+  li > :last-child { margin-bottom: 0; }
+  button { font: inherit; font-weight: 600; min-height: 2.75rem; padding: .5rem 1.2rem; border-radius: 8px; border: 1px solid var(--line); background: transparent; color: var(--text); cursor: pointer; }
+  button.main { background: #c8141e; border-color: #c8141e; color: #fff; }
+  button:disabled { opacity: .45; cursor: default; }
+  button:focus-visible, input:focus-visible { outline: 3px solid var(--red); outline-offset: 2px; }
+  input[type=file] { font: inherit; max-width: 100%; }
+  progress { width: 100%; height: .8rem; accent-color: #c8141e; margin-top: 1rem; }
+  #status { min-height: 1.55em; margin: .75rem 0 0; }
+  #status.error { color: var(--red); }
+  #status.done { color: var(--ok); }
+  .row { display: flex; flex-wrap: wrap; gap: .6rem; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Update your ReThink keyboard</h1>
+  <p class="dim">The firmware goes straight from this page to the keyboard over USB. Nothing is uploaded anywhere.</p>
+  <p id="unsupported" hidden><strong>This browser can't talk to USB serial ports.</strong> Open this page in Chrome or Edge on a computer.</p>
+
+  <ol>
+    <li>
+      <h2>1. Choose the firmware</h2>
+      <p>Download the <code>.signed.bin</code> file for your keyboard from the <a href="https://github.com/Ziemniaczenka/rethink-zmk-config/releases">releases</a>, then pick it here.</p>
+      <input type="file" id="file" accept=".bin" aria-label="Firmware file">
+      <p id="image" class="dim" style="margin-top:.6rem"></p>
+    </li>
+    <li>
+      <h2>2. Start the bootloader</h2>
+      <p>Hold the pairing button while you plug in the USB cable. If a battery is connected, plug in first, then hold the button for 10 seconds, until the green light comes on and stays on.</p>
+    </li>
+    <li>
+      <h2>3. Update</h2>
+      <p>Pick “Daisy Keyboard” in the list your browser shows. Leave the cable in until it is done.</p>
+      <div class="row">
+        <button id="flash" class="main" disabled>Update the keyboard</button>
+        <button id="leave">Leave the bootloader</button>
+      </div>
+      <progress id="bar" max="1" value="0" hidden aria-label="Update progress"></progress>
+      <p id="status" role="status"></p>
+    </li>
+  </ol>
+  <p class="dim">If an update is interrupted, the bootloader is still there: start again from step 2. Your pairings and keymap changes made in ZMK Studio stay.</p>
+</main>
+
+<script type="module">
+import { Bootloader, checkImage } from './smp.mjs';
+
+const $ = (id) => document.getElementById(id);
+// "Daisy Keyboard (Recovery)": Framework's MCUboot
+const RECOVERY = { usbVendorId: 0x32ac, usbProductId: 0x0034 };
+let image = null;
+let busy = false;
+
+function show(text, kind = '') {
+    $('status').textContent = text;
+    $('status').className = kind;
+}
+
+function buttons() {
+    const usable = 'serial' in navigator && !busy;
+    $('flash').disabled = !usable || !image;
+    $('leave').disabled = !usable;
+    $('file').disabled = busy;
+}
+
+$('file').addEventListener('change', async () => {
+    const file = $('file').files[0];
+    image = null;
+    $('image').textContent = '';
+    show('');
+    if (file) {
+        try {
+            const bytes = new Uint8Array(await file.arrayBuffer());
+            const version = checkImage(bytes);
+            image = bytes;
+            $('image').textContent = `${file.name}: ${Math.round(bytes.length / 1024)} KB, version ${version}`;
+        } catch (e) {
+            show(e.message, 'error');
+        }
+    }
+    buttons();
+});
+
+// Opens the bootloader's port around job(bootloader)
+async function withBootloader(job) {
+    let port;
+    try {
+        port = await navigator.serial.requestPort({ filters: [RECOVERY] });
+    } catch (e) {
+        if (e.name === 'NotFoundError') {
+            show('No keyboard picked. If the list was empty, the bootloader isn\'t running: see step 2.', 'error');
+            return;
+        }
+        throw e;
+    }
+    await port.open({ baudRate: 115200 });
+    let reader;
+    let reading;
+    const writer = port.writable.getWriter();
+    try {
+        // MCUboot reads from the port only once these are set
+        await port.setSignals({ dataTerminalReady: true, requestToSend: true });
+        const boot = new Bootloader((bytes) => writer.write(bytes));
+        reader = port.readable.getReader();
+        reading = (async () => {
+            for (;;) {
+                const { value, done } = await reader.read();
+                if (done) return;
+                boot.receive(value);
+            }
+        })().catch(() => {});
+        await job(boot);
+    } finally {
+        // The keyboard may have restarted and taken the port with it
+        await reader?.cancel().catch(() => {});
+        await reading;
+        reader?.releaseLock();
+        writer.releaseLock();
+        await port.close().catch(() => {});
+    }
+}
+
+async function run(job) {
+    busy = true;
+    buttons();
+    try {
+        await withBootloader(job);
+    } catch (e) {
+        show(e.name === 'NetworkError'
+            ? 'The port is in use or the keyboard was unplugged. Close other programs that use it and try again.'
+            : e.message, 'error');
+    } finally {
+        busy = false;
+        $('bar').hidden = true;
+        buttons();
+    }
+}
+
+$('flash').addEventListener('click', () => run(async (boot) => {
+    show('Starting…');
+    $('bar').hidden = false;
+    $('bar').value = 0;
+    await boot.upload(image, (done, all) => {
+        $('bar').value = done / all;
+        show(`Updating: ${Math.floor(100 * done / all)} %`);
+    });
+    try {
+        await boot.reset();
+        show('Done. The keyboard is starting with the new firmware.', 'done');
+    } catch {
+        // The image is in; the port can go before the answer arrives
+        show('Done. If the green light is still on, press “Leave the bootloader”.', 'done');
+    }
+}));
+
+$('leave').addEventListener('click', () => run(async (boot) => {
+    await boot.reset();
+    show('The keyboard is restarting.', 'done');
+}));
+
+window.addEventListener('beforeunload', (e) => {
+    if (busy) e.preventDefault();
+});
+
+$('unsupported').hidden = 'serial' in navigator;
+buttons();
+</script>
+</body>
+</html>

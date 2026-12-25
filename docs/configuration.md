@@ -58,7 +58,7 @@ What a keyboard has (status LEDs, KBD_BL_DTCT pin, backlight) is set by its shie
 | `CONFIG_RETHINK_MATRIX` | if `rethink,matrix` in DT | Matrix with expander columns, direct keys and ghost-key blocking |
 | `CONFIG_RETHINK_BACKLIGHT` | if `rethink,backlight` in DT | Backlight power chain, PWM and interlock (use with `CONFIG_ZMK_BACKLIGHT`) |
 | `CONFIG_RETHINK_BACKLIGHT_RAMP_MS` | 250 | Brightness changes (Fn+Space, idle, power-off) ramp over this long, even in perceived brightness; 0 = at once |
-| `CONFIG_RETHINK_BACKLIGHT_RESTORE` | n | The backlight's last step at each start (ZMK saves it a minute after a change); n: each start as the first (`CONFIG_ZMK_BACKLIGHT_ON_START`, off on the FFC2 shields). Either way it stays off until the settings are loaded |
+| `CONFIG_RETHINK_BACKLIGHT_RESTORE` | n | The backlight's last step at each start (ZMK saves it 3 s after a change, `CONFIG_ZMK_SETTINGS_SAVE_DEBOUNCE`); n: each start as the first (`CONFIG_ZMK_BACKLIGHT_ON_START`, off on the FFC2 shields). Either way it stays off until the settings are loaded |
 | `CONFIG_RETHINK_BACKLIGHT_IDLE_OFF_S` | 30 | Backlight off after this long without a key, the stick or a button, on battery; the next one lights it again; 0 = never |
 | `CONFIG_RETHINK_BACKLIGHT_USB_IDLE_OFF_S` | 0 | The same on USB power |
 | `CONFIG_RETHINK_BACKLIGHT_TAP_UNLOCK` | y on `rethink_hw_tester`, else n | Triple tap of the pairing button unlocks the backlight until reboot, bypassing KBD_BL_DTCT |

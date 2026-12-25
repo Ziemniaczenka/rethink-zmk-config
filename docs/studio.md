@@ -1,6 +1,6 @@
 # ZMK Studio
 
-[ZMK Studio](https://zmk.dev/docs/features/studio) changes the keymap from a browser or its app, without building or flashing. On `rethink_t420`, `rethink_e480` and `rethink_t480`; not in builds with the `rethink-usb-log` or `rethink-usb-shell` snippet, which use its USB serial port.
+[ZMK Studio](https://zmk.dev/docs/features/studio) changes the keymap from a browser or its app, without building or flashing. On `rethink_t420`, `rethink_e480`, `rethink_t480` and `rethink_e580`; not in builds with the `rethink-usb-log` or `rethink-usb-shell` snippet, which use its USB serial port.
 
 ## Connecting
 
@@ -12,7 +12,7 @@
    | Keyboard | Unlock |
    | --- | --- |
    | T420 | Fn+ThinkVantage |
-   | E480, T480 | Fn+F12 (the star) |
+   | E480, T480, E580 | Fn+F12 (the star) |
 
    It locks again after 10 minutes unused, or when it disconnects.
 

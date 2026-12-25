@@ -49,6 +49,11 @@ enum rethink_anim {
     // The embedded keypad's layer (keypad-layer on &cbl)
     RETHINK_ANIM_KEYPAD_ON,
     RETHINK_ANIM_KEYPAD_OFF,
+    // Not keys: switched on (then the battery level), off, USB plugged in (then
+    // the battery level)
+    RETHINK_ANIM_START,
+    RETHINK_ANIM_OFF,
+    RETHINK_ANIM_USB,
     RETHINK_ANIM_COUNT,
 };
 
@@ -64,6 +69,9 @@ void rethink_cb_leds_bar(int from_pct, int to_pct);
 void rethink_cb_leds_show_battery(void);
 // Each battery reading in mV (-1 for none): the low-battery warning
 void rethink_cb_leds_battery_mv(int mv);
+// The switch-off animation, in the caller's thread (about 0.3 s); the LEDs
+// show nothing after it
+void rethink_cb_leds_farewell(void);
 // Every LED off for good (power-off)
 void rethink_cb_leds_off(void);
 #else
@@ -72,5 +80,6 @@ static inline void rethink_cb_leds_anim(enum rethink_anim anim) {}
 static inline void rethink_cb_leds_bar(int from_pct, int to_pct) {}
 static inline void rethink_cb_leds_show_battery(void) {}
 static inline void rethink_cb_leds_battery_mv(int mv) {}
+static inline void rethink_cb_leds_farewell(void) {}
 static inline void rethink_cb_leds_off(void) {}
 #endif

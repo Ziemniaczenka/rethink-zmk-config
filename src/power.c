@@ -283,6 +283,10 @@ FUNC_NORETURN void rethink_power_off(uint32_t wake) {
         starts_save(0, (wake & RETHINK_POWER_SHIP) ? SHIP_LOW_BATTERY : SHIP_NONE);
     }
 #endif
+    // Not for the sleep after minutes unused: no lights when nobody touches it
+    if (!(wake & RETHINK_WAKE_KEYS)) {
+        rethink_cb_leds_farewell();
+    }
 #if IS_ENABLED(CONFIG_RETHINK_BACKLIGHT)
     // Switches BUCK1 off: before the quiet time
     rethink_backlight_shutdown();

@@ -18,8 +18,9 @@
  * mute), brightness down/up, display (Win+P) and settings (Win+I) on F1-F9,
  * and the ThinkPad's sleep on 4, ScrLk on K, Pause on P, Break on B, SysRq
  * on S, the snipping tool (Win+Shift+S) on PrtSc. Fn lock (Fn+Esc and its
- * LED), Bluetooth, keyboard settings and the star key are left out for
- * now. Fn+Space cycles the backlight: low, high, off.
+ * LED), Bluetooth and keyboard settings are left out for now. Fn+Space
+ * cycles the backlight: low, high, off. Fn+F12 (the star, for functions of
+ * one's own) unlocks ZMK Studio.
  * On the numpad, Fn+= opens the calculator and Fn+Backspace sleeps, as their
  * keycaps show.
  *
@@ -32,6 +33,9 @@
  * flash. The T480's and E580's sticks have no press-to-select (clicking by
  * pressing the stick), so Alt+Fn+F8 isn't bound to it.
  */
+
+// Every ZMK behavior, so ZMK Studio offers them all
+#define ZMK_BEHAVIORS_KEEP_ALL
 
 #include <behaviors.dtsi>
 #include <dt-bindings/zmk/backlight.h>
@@ -53,12 +57,14 @@
         // generation's sticks lack it
         tp_f8: tp_f8 {
             compatible = "zmk,behavior-mod-morph";
+            display-name = "Stick Key (Fn+F8)";
             #binding-cells = <0>;
             bindings = <&tp_f8_ctrl>, <&tp TP_SCROLL_TOG>;
             mods = <(MOD_LSFT|MOD_RSFT)>;
         };
         tp_f8_ctrl: tp_f8_ctrl {
             compatible = "zmk,behavior-mod-morph";
+            display-name = "Stick Key: no Shift, Alt";
             #binding-cells = <0>;
             bindings = <&tp TP_TOG>, <&tp TP_RECAL>;
             mods = <(MOD_LCTL|MOD_RCTL)>;
@@ -91,8 +97,8 @@
         fn_layer {
             display-name = "Fn";
             bindings = <
-                // Esc     F1          F2            F3            F4       F5            F6            F7         F8      F9         F10     F11     F12     Home    End     Insert  Delete  KP =           KP (    KP )    KP Bksp
-                   &trans  &kp C_MUTE  &kp C_VOL_DN  &kp C_VOL_UP  &kp F20  &kp C_BRI_DN  &kp C_BRI_UP  &kp LG(P)  &tp_f8  &kp LG(I)  &trans  &trans  &trans  &trans  &trans  &trans  &trans  &kp C_AL_CALC  &trans  &trans  &kp C_SLEEP
+                // Esc     F1          F2            F3            F4       F5            F6            F7         F8      F9         F10     F11     F12             Home    End     Insert  Delete  KP =           KP (    KP )    KP Bksp
+                   &trans  &kp C_MUTE  &kp C_VOL_DN  &kp C_VOL_UP  &kp F20  &kp C_BRI_DN  &kp C_BRI_UP  &kp LG(P)  &tp_f8  &kp LG(I)  &trans  &trans  &studio_unlock  &trans  &trans  &trans  &trans  &kp C_AL_CALC  &trans  &trans  &kp C_SLEEP
                 // `       1       2       3       4            5       6       7       8       9       0       -       =       Bksp    NmLk    KP /    KP *    KP -
                    &trans  &trans  &trans  &trans  &kp C_SLEEP  &trans  &trans  &trans  &trans  &trans  &trans  &trans  &trans  &trans  &trans  &trans  &trans  &trans
                 // Tab     Q       W       E       R       T       Y       U       I       O       P                [       ]       \ ANSI  KP 7    KP 8    KP 9    KP +
@@ -106,6 +112,15 @@
                 // Left    Down    Right
                    &trans  &trans  &trans
             >;
+        };
+
+        // Spare layers: ZMK Studio can add these two
+        spare_1 {
+            status = "reserved";
+        };
+
+        spare_2 {
+            status = "reserved";
         };
     };
 };

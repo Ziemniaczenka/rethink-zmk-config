@@ -27,6 +27,14 @@ config ZMK_POINTING_SMOOTH_SCROLLING
 config BT_RX_STACK_SIZE
     default 2048
 
+# ZMK Studio's USB serial port gets a work queue of its own: it has to send
+# while the system work queue waits to queue a notification (patches/zmk/0004-*)
+config USBD_CDC_ACM_WORKQUEUE
+    default y if ZMK_STUDIO
+
+config USBD_CDC_ACM_STACK_SIZE
+    default 2048
+
 # A fatal error reboots at once instead of halting until the watchdog resets
 # the board 8 s later. Shell builds record it first (src/reset_diag.c).
 config RESET_ON_FATAL_ERROR

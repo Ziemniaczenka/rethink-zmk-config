@@ -13,10 +13,11 @@ ZMK firmware for the [ReThink Keyboard](https://github.com/Ziemniaczenka/ReThink
 | --- | --- |
 | [Shields](docs/shields.md) | The testers, the matrix scanner and the keyboards: matrix, keymap, LEDs, buttons; the adapter bring-up shell; mapping a keyboard |
 | [ZMK Studio](docs/studio.md) | Changing the keymap from a browser: connecting, unlocking, what it can change |
+| [Flashing a release](docs/flashing.md) | Updating the firmware from the browser or with `flash.ps1`, without building; making a release |
 | [Pointing stick](docs/pointing-stick.md) | Power, the PS/2 link, pointing, scrolling, report rate, settings, keys, `tp` commands, the stick's own settings |
 | [Power](docs/power.md) | Power off (wired mode, low battery, unused, resets in a row), the nPM1300 on the Control Board, the stick's switch-on surge |
 | [Configuration](docs/configuration.md) | Hardware options (`config/rethink.conf`: jumpers, fitted parts) and Kconfig options |
-| [Diagnostics](docs/diagnostics.md) | `ble conn`, `ble log`, fatal error and stall records, `diag` |
+| [Diagnostics](docs/diagnostics.md) | Error numbers and feedback on the LEDs, `ble conn`, `ble log`, fatal error and stall records, `diag` |
 | [Roadmap](docs/roadmap.md) | Status, measurements and what comes next |
 
 ## Software stack
@@ -36,6 +37,7 @@ The patches from framework-cb (its README says what each one does) and from `pat
 | `zmk/0001-pointing-smooth-scrolling-for-hosts-without-the-multiplier.patch` | Smooth scrolling (`CONFIG_ZMK_POINTING_SMOOTH_SCROLLING`): the input listener divides the wheel's sixteenths by what the host's Resolution Multiplier leaves to do, but reported the undivided value; it now reports the divided one. And the multiplier now starts at 1, not 16, until the host sets it, so a host without Resolution Multiplier support (which never sets it) gets whole steps instead of 16 times the scrolling |
 | `zmk/0002-pointing-resolution-multiplier-back-to-1-when-the-host-goes.patch` | The multiplier a host set stayed for its Bluetooth profile or USB after it disconnected; a host back from sleep that didn't set it again then scrolled 16 times too far until a reboot. Now reset to 1 when the Bluetooth connection drops or USB is unplugged; a host with Resolution Multiplier support sets it again when it connects |
 | `zmk/0003-hog-queue-mouse-reports-without-waiting.patch` | ZMK's pointing input listener sends a mouse report per input event from the system work queue, and each waited up to 100 ms for room in the Bluetooth report queue. While the link stalls, the queue stays full and the work queue ran nothing else until the link dropped, long enough for the watchdog to reset the board. Now queued without waiting, the oldest report dropped when the queue is full |
+| `zmk/0004-studio-fix-answers-that-stop-halfway-over-usb.patch` | ZMK Studio over USB: with Zephyr's `device_next` stack its serial port called back without end after the first answer, which left almost no time to prepare the next ones, so Studio showed parts of its interface or none; unlocking or changing something during an answer could hang the keyboard until the watchdog reset it; an answer could lose its last byte, and requests over 30 bytes their end. Fixes all four, with larger buffers |
 
 ## Requirements (Windows)
 
@@ -143,6 +145,7 @@ All of them log at ZMK debug level. The USB driver logs only warnings (at info l
 ├── scripts/build.sh             Build steps, shared by build.ps1, dev container and CI
 ├── scripts/matrix_scan.py       Maps a keyboard's matrix (rethink_scanner)
 ├── scripts/matrix_view.py       Shows the matrix live: stuck keys, chatter, keys not pressed yet
+├── scripts/test_flash_page.mjs  Tests the browser flashing page's protocol code (Node)
 ├── docker/                      Build image
 ├── .devcontainer/               VS Code dev container
 ├── .github/workflows/build.yml  CI, matrix in build.yaml
@@ -150,7 +153,7 @@ All of them log at ZMK debug level. The USB driver logs only warnings (at info l
 ├── config/rethink.conf          Hardware options (jumpers, fitted parts)
 ├── zephyr/module.yml            This repository as a Zephyr module
 ├── CMakeLists.txt, Kconfig      Module sources and options (CONFIG_RETHINK_*)
-├── src/                         Pairing button, profile and blue LEDs, adapter control, expander
+├── src/                         Pairing button, Control Board LEDs, adapter control, expander
 │                                registers, matrix, bring-up commands, backlight,
 │                                idle timers (backlight, lock LEDs), pointing stick and
 │                                its key behavior, power off (wired, low battery, unused),
@@ -165,7 +168,8 @@ All of them log at ZMK debug level. The USB driver logs only warnings (at info l
 ├── boards/shields/              Shields; rethink_common/ holds the shared dtsi files
 │                                (Control Board, adapter, its matrix and full layout, pointing stick,
 │                                backlight, header matrix) and the shields' Kconfig defaults
-├── docs/                        Documentation (see Documentation above)
+├── docs/                        Documentation (see Documentation above); docs/flash/ is the
+│                                browser flashing page
 ├── patches/zmk/                 Patches to ZMK, applied at build time (see Software stack)
 └── snippets/                    rethink-usb-log (USB CDC ACM logging),
                                  rethink-usb-shell (shell and log on the same port),

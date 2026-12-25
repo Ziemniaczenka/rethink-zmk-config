@@ -56,3 +56,30 @@ jobs:
         with:
           name: ${{ matrix.shield }}${{ matrix.snippet && format('-{0}', matrix.snippet) || '' }}
           path: out/*.signed.bin
+
+  # A tag v* makes a draft release with the keyboards' images; publishing it is
+  # a click on GitHub
+  release:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v7
+        with:
+          path: images
+          merge-multiple: true
+      - name: Draft the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd images
+          # Keyboards only: no testers, no log builds
+          rm -f *_tester*.signed.bin rethink_scanner*.signed.bin *-rethink-usb-*.signed.bin
+          sha256sum *.signed.bin | tee SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft \
+            --title "$GITHUB_REF_NAME" --generate-notes \
+            --notes "Pick the file for your keyboard and follow [Flashing a release](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/docs/flashing.md)." \
+            *.signed.bin SHA256SUMS.txt
