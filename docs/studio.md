@@ -29,11 +29,21 @@ The picture shows ISO and ANSI at once, as one firmware runs both: the ISO keybo
 `rethink-studio`, next to this repository, is a fork of ZMK Studio. Connecting and remapping work the same; it adds:
 
 - A Settings page: the pointing stick, the backlight, the LEDs, when things switch off when unused, and the keys' debounce ([all of them](settings.md#the-settings)). In effect at once, kept with Save, like the keymap. Needs firmware from 2026-12-25 or later.
+- [Export and import](#export-and-import) of the keymap and the settings.
 - What a key does with Ctrl, Alt or Shift held, one per line below the keyboard, for keys the keymap gives several actions (Fn+F8). To see only: they are set in the keymap file. Needs firmware from 2026-12-25 or later.
 - Names on all keys, also the layer, stick and media ones.
 - Firefox and Zen: zmk.studio's keys have no width there, so only their letters show and can't be clicked.
 
 It isn't online yet. With [Node.js](https://nodejs.org/), in its folder: `npm ci` once, then `npm run dev`, and open <http://localhost:5173>.
+
+## Export and import
+
+Only in [ReThink's Studio](#rethinks-studio), in the menu under the keyboard's name.
+
+- **Export…** downloads one file with the keymap and the settings, as they are now, saved or not: a backup, or for another keyboard of the same model.
+- **Import…** shows first what a file would change and what this keyboard can't take over; tick the keymap, the settings or both. It is in effect at once; Save keeps it, one Undo takes it all back.
+
+A keymap needs a keyboard with as many keys; the settings also go to other models, as far as those have them. Settings that were at their default in the file's keyboard go back to it. Not in the file: Bluetooth pairings, and what is only in the firmware, such as what Fn+F8 does with Ctrl, Alt or Shift.
 
 ## Locked out
 

@@ -1,0 +1,59 @@
+studio: layer names back on Discard, no unsaved changes from the start
+
+Discarding, or restoring the stock settings, put back the bindings and the
+order of the layers but not their names: a renamed layer kept its new name
+until the next start. The names now go back with the bindings.
+
+A keymap with reserved layers, never saved, reported unsaved changes from the
+start: the order in use marks the free places as such, the copy of the saved
+one it is compared with had 0 there.
+
+And a new name alone didn't count as an unsaved change for whoever asks
+(ZMK Studio, on connecting); it does now.
+
+Applies to petejohanson/zmk 5565f21 after 0006.
+
+diff --git a/app/src/keymap.c b/app/src/keymap.c
+index dc55185..eb66430 100644
+--- a/app/src/keymap.c
++++ b/app/src/keymap.c
+@@ -88,6 +88,10 @@ KEYMAP_VAR(zmk_stock_keymap, const, 0)
+ static char zmk_keymap_layer_names[ZMK_KEYMAP_LAYERS_LEN][CONFIG_ZMK_KEYMAP_LAYER_NAME_MAX_LEN] = {
+     ZMK_KEYMAP_LAYERS_FOREACH_SEP(LAYER_NAME, (, ))};
+ 
++static const char
++    zmk_stock_keymap_layer_names[ZMK_KEYMAP_LAYERS_LEN][CONFIG_ZMK_KEYMAP_LAYER_NAME_MAX_LEN] = {
++        ZMK_KEYMAP_LAYERS_FOREACH_SEP(LAYER_NAME, (, ))};
++
+ static uint32_t changed_layer_names = 0;
+ 
+ #else
+@@ -474,6 +478,10 @@ struct zmk_behavior_binding_setting {
+ } __packed;
+ 
+ int zmk_keymap_check_unsaved_changes(void) {
++    if (changed_layer_names) {
++        return 1;
++    }
++
+     for (int l = 0; l < ZMK_KEYMAP_LAYERS_LEN; l++) {
+         uint8_t *pending = zmk_keymap_layer_pending_changes[l];
+         for (int kp = 0; kp < ZMK_KEYMAP_LEN; kp++) {
+@@ -599,6 +607,7 @@ static void load_stock_keymap_layer_ordering() {
+     DT_INST_FOREACH_CHILD_STATUS_OKAY(0, KEYMAP_LAYER_ORDER_INIT)
+     while (i < ZMK_KEYMAP_LAYERS_LEN) {
+         keymap_layer_orders[i] = ZMK_KEYMAP_LAYER_ID_INVAL;
++        settings_layer_orders[i] = ZMK_KEYMAP_LAYER_ID_INVAL;
+         i++;
+     }
+ }
+@@ -610,6 +619,9 @@ static void reload_from_stock_keymap(void) {
+             zmk_keymap[l][k] = zmk_stock_keymap[l][k];
+         }
+     }
++
++    memcpy(zmk_keymap_layer_names, zmk_stock_keymap_layer_names, sizeof(zmk_keymap_layer_names));
++    changed_layer_names = 0;
+ }
+ 
+ int zmk_keymap_discard_changes(void) {

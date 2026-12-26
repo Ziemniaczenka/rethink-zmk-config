@@ -23,6 +23,7 @@ The keymap and the settings from a browser, without building or flashing: on the
 4. **Keymap:** click a key, then choose below what it does. The layers are on the left: the base, Fn and, on the T420, the embedded keypad.
    **Settings:** the pointing stick, how long until things switch off, the backlight, the LEDs and more ([all of them](docs/settings.md#the-settings)).
 5. A change is in effect at once. **Save** keeps it, **Discard** takes back everything since the last save.
+6. In ReThink's Studio, **Export…** in the menu under the keyboard's name makes a backup of both, **Import…** puts it back ([more](docs/studio.md#export-and-import)).
 
 To undo everything: "Restore Stock Settings" in the menu under the keyboard's name, or the pairing button with Esc (keymap) or Delete (settings). A keymap saved in Studio stays through firmware updates, so a new firmware's keymap shows only after that.
 
@@ -61,6 +62,7 @@ The patches from framework-cb (its README says what each one does) and from `pat
 | `zmk/0004-studio-fix-answers-that-stop-halfway-over-usb.patch` | ZMK Studio over USB: with Zephyr's `device_next` stack its serial port called back without end after the first answer, which left almost no time to prepare the next ones, so Studio showed parts of its interface or none; unlocking or changing something during an answer could hang the keyboard until the watchdog reset it; an answer could lose its last byte, and requests over 30 bytes their end. Fixes all four, with larger buffers |
 | `zmk/0005-studio-tell-what-a-mod-morph-holds.patch` | A key that does something else with Shift, Ctrl or Alt held (a mod-morph, such as Fn+F8) told ZMK Studio only its name; it now also tells its modifiers and what it does with and without them. [ReThink's Studio](docs/studio.md#rethinks-studio) shows them, the official one skips them |
 | `zmk/0006-studio-custom-subsystems.patch` | Lets a module add messages of its own to ZMK Studio's protocol. cormoran's [custom Studio protocol](https://github.com/cormoran/zmk/wiki/Available-Custom-Studio-RPC-aware-Branches), unchanged; ReThink's [settings](docs/settings.md) use it, the official Studio ignores it |
+| `zmk/0007-studio-layer-names-back-on-discard.patch` | Discard and "Restore Stock Settings" in ZMK Studio put the keys and the order of the layers back, but a renamed layer kept its new name until a restart; it now goes back too, and a new name alone counts as an unsaved change. And a keymap with spare layers that was never saved reported unsaved changes from the start; no longer |
 | `modules/msgs/zmk-studio-messages/0001-behaviors-field-for-what-a-mod-morph-holds.patch` | The field for that in ZMK Studio's message definitions |
 | `modules/msgs/zmk-studio-messages/0002-custom-subsystems.patch` | The messages for `zmk/0006`, also cormoran's |
 
