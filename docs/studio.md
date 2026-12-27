@@ -26,7 +26,7 @@ The picture shows ISO and ANSI at once, as one firmware runs both: the ISO keybo
 
 ## ReThink's Studio
 
-`rethink-studio`, next to this repository, is a fork of ZMK Studio. Connecting and remapping work the same; it adds:
+[ReThink Studio](https://ziemniaczenka.github.io/rethink-studio/) is a [fork](https://github.com/Ziemniaczenka/rethink-studio) of ZMK Studio. Connecting and remapping work the same; it adds:
 
 - A Settings page: the pointing stick, the backlight, the LEDs, when things switch off when unused, and the keys' debounce ([all of them](settings.md#the-settings)). In effect at once, kept with Save, like the keymap. Needs firmware from 2026-12-25 or later.
 - [Export and import](#export-and-import) of the keymap and the settings.
@@ -34,7 +34,7 @@ The picture shows ISO and ANSI at once, as one firmware runs both: the ISO keybo
 - Names on all keys, also the layer, stick and media ones.
 - Firefox and Zen: zmk.studio's keys have no width there, so only their letters show and can't be clicked.
 
-It isn't online yet. With [Node.js](https://nodejs.org/), in its folder: `npm ci` once, then `npm run dev`, and open <http://localhost:5173>.
+To run it from a checkout, with [Node.js](https://nodejs.org/): `npm ci` once, then `npm run dev`, and open <http://localhost:5173>.
 
 ## Export and import
 

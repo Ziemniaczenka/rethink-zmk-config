@@ -1,0 +1,51 @@
+name: Pages
+
+# The flashing page (docs/flash) with the images of the latest release
+on:
+  push:
+    branches: [main]
+    paths: [docs/flash/**, scripts/flash_page_images.sh, .github/workflows/pages.yml]
+  release:
+    types: [released, edited, unpublished, deleted]
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  # A release's run belongs to its tag, and only main may publish to Pages:
+  # start it again there
+  from-release:
+    if: github.event_name == 'release'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - run: gh workflow run pages.yml --repo "$GITHUB_REPOSITORY" --ref main
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  publish:
+    if: github.event_name != 'release'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v6
+      # GitHub doesn't let a page read a release's files, so they go next to it
+      - name: Add the latest release's images
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/flash_page_images.sh docs/flash/firmware
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: docs/flash
+      - id: deployment
+        uses: actions/deploy-pages@v5

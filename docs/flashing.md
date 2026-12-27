@@ -10,19 +10,23 @@ Updating the keyboard's firmware without building it. The images are on the [rel
 
 ## From the browser
 
-[docs/flash/](flash/index.html) is a page that sends the file to the keyboard over USB, in Chrome or Edge on a computer (Web Serial). Where GitHub Pages serves this repository's `docs` folder, it is at `<pages address>/flash/`. From a checkout:
+The [update page](https://ziemniaczenka.github.io/rethink-zmk-config/) sends the firmware to the keyboard over USB, in Chrome or Edge on a computer (Web Serial).
 
-```powershell
-python -m http.server 8000 --bind 127.0.0.1 --directory docs/flash   # then http://localhost:8000
-```
-
-1. Pick the file.
+1. Choose your keyboard, for the latest release, or a file of your own.
 2. Start the bootloader: hold the pairing button while plugging in USB, until the green LED stays on. If it doesn't come on, leave USB plugged in and hold the button for 10 s.
 3. Press "Update the keyboard" and pick "Daisy Keyboard". The keyboard restarts by itself at the end.
 
 If it is interrupted, the bootloader is still there: start again from step 2. "Leave the bootloader" restarts the keyboard without an update.
 
-The page checks that the file is a complete, signed image that fits, not that it is for your keyboard. `node scripts/test_flash_page.mjs [image]` tests its protocol code against a stand-in for the bootloader.
+The page checks that the image is complete, signed and fits, not that it is for your keyboard.
+
+It is [docs/flash/](flash/index.html), published by the Pages workflow together with the latest release's images. From a checkout it takes only files:
+
+```powershell
+python -m http.server 8000 --bind 127.0.0.1 --directory docs/flash   # then http://localhost:8000
+```
+
+`node scripts/test_flash_page.mjs [image]` tests its protocol code against a stand-in for the bootloader.
 
 ## From the command line (Windows)
 
@@ -38,4 +42,4 @@ Bluetooth pairings, the [settings](settings.md) and a keymap saved in [ZMK Studi
 
 ## Making a release
 
-Push a tag: `git tag v0.1.0`, `git push origin v0.1.0`. The Build workflow builds every shield and drafts a release with the keyboards' images; publish it on GitHub.
+Push a tag: `git tag v0.1.0`, `git push origin v0.1.0`. The Build workflow builds every shield and drafts a release with the keyboards' images; publish it on GitHub. The update page then offers its images after a minute or two; drafts and pre-releases don't show there.

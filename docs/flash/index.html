@@ -30,8 +30,13 @@
   button { font: inherit; font-weight: 600; min-height: 2.75rem; padding: .5rem 1.2rem; border-radius: 8px; border: 1px solid var(--line); background: transparent; color: var(--text); cursor: pointer; }
   button.main { background: #c8141e; border-color: #c8141e; color: #fff; }
   button:disabled { opacity: .45; cursor: default; }
-  button:focus-visible, input:focus-visible { outline: 3px solid var(--red); outline-offset: 2px; }
-  input[type=file] { font: inherit; max-width: 100%; }
+  input:focus-visible { outline: 3px solid var(--red); outline-offset: 2px; }
+  button:focus-visible, select:focus-visible, summary:focus-visible { outline: 3px solid var(--red); outline-offset: 2px; }
+  input[type=file], select { font: inherit; max-width: 100%; }
+  select { min-height: 2.75rem; padding: .4rem .6rem; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--text); }
+  summary { cursor: pointer; }
+  details { margin-top: .75rem; }
+  details > :nth-child(2) { margin-top: .5rem; }
   progress { width: 100%; height: .8rem; accent-color: #c8141e; margin-top: 1rem; }
   #status { min-height: 1.55em; margin: .75rem 0 0; }
   #status.error { color: var(--red); }
@@ -48,9 +53,19 @@
   <ol>
     <li>
       <h2>1. Choose the firmware</h2>
-      <p>Download the <code>.signed.bin</code> file for your keyboard from the <a href="https://github.com/Ziemniaczenka/rethink-zmk-config/releases">releases</a>, then pick it here.</p>
-      <input type="file" id="file" accept=".bin" aria-label="Firmware file">
-      <p id="image" class="dim" style="margin-top:.6rem"></p>
+      <div id="release" hidden>
+        <p>Your keyboard's model. Release <a id="notes"></a>:</p>
+        <select id="keyboard" aria-label="Keyboard">
+          <option value="">Choose…</option>
+        </select>
+      </div>
+      <p id="no-release" hidden>There is no release to choose from here yet.</p>
+      <details id="own">
+        <summary>Use a file of your own</summary>
+        <p>A <code>.signed.bin</code> file you built, or one from the <a href="https://github.com/Ziemniaczenka/rethink-zmk-config/releases">releases</a>.</p>
+        <input type="file" id="file" accept=".bin" aria-label="Firmware file">
+      </details>
+      <p id="image" role="status" class="dim" style="margin-top:.6rem"></p>
     </li>
     <li>
       <h2>2. Start the bootloader</h2>
@@ -67,7 +82,8 @@
       <p id="status" role="status"></p>
     </li>
   </ol>
-  <p class="dim">If an update is interrupted, the bootloader is still there: start again from step 2. Your pairings and keymap changes made in ZMK Studio stay.</p>
+  <p class="dim">If an update is interrupted, the bootloader is still there: start again from step 2. Your pairings, settings and keymap changes stay.</p>
+  <p class="dim">To change the keys and the settings, no update is needed: <a href="https://ziemniaczenka.github.io/rethink-studio/">ReThink Studio</a>. More about updating: <a href="https://github.com/Ziemniaczenka/rethink-zmk-config/blob/main/docs/flashing.md">Flashing a release</a>.</p>
 </main>
 
 <script type="module">
@@ -76,8 +92,20 @@ import { Bootloader, checkImage } from './smp.mjs';
 const $ = (id) => document.getElementById(id);
 // "Daisy Keyboard (Recovery)": Framework's MCUboot
 const RECOVERY = { usbVendorId: 0x32ac, usbProductId: 0x0034 };
+// The releases' images, in the order of the list
+const KEYBOARDS = {
+    rethink_t420: 'ThinkPad T420',
+    rethink_e480: 'ThinkPad E480',
+    rethink_l420: 'ThinkPad L420',
+    rethink_t480: 'ThinkPad T480',
+    rethink_e580: 'ThinkPad E580',
+    rethink_t430: 'ThinkPad T430 (not tested yet)',
+    rethink_t60: 'ThinkPad T60 (not tested yet)',
+};
 let image = null;
 let busy = false;
+// Counts the choices, so a slow download can't replace a later one
+let choice = 0;
 
 function show(text, kind = '') {
     $('status').textContent = text;
@@ -89,25 +117,82 @@ function buttons() {
     $('flash').disabled = !usable || !image;
     $('leave').disabled = !usable;
     $('file').disabled = busy;
+    $('keyboard').disabled = busy;
 }
 
-$('file').addEventListener('change', async () => {
-    const file = $('file').files[0];
+// load() gives the image's bytes, or nothing if none is chosen;
+// describe(version) names it
+async function choose(load, describe) {
+    const mine = ++choice;
     image = null;
     $('image').textContent = '';
     show('');
-    if (file) {
-        try {
-            const bytes = new Uint8Array(await file.arrayBuffer());
-            const version = checkImage(bytes);
-            image = bytes;
-            $('image').textContent = `${file.name}: ${Math.round(bytes.length / 1024)} KB, version ${version}`;
-        } catch (e) {
-            show(e.message, 'error');
-        }
+    buttons();
+    try {
+        const buffer = await load();
+        if (mine !== choice || !buffer) return;
+        const bytes = new Uint8Array(buffer);
+        const name = describe(checkImage(bytes));
+        image = bytes;
+        $('image').textContent = `${name}, ${Math.round(bytes.length / 1024)} KB`;
+    } catch (e) {
+        if (mine !== choice) return;
+        $('image').textContent = '';
+        show(e.message, 'error');
     }
     buttons();
+}
+
+async function download(url) {
+    let answer;
+    try {
+        answer = await fetch(url);
+    } catch {
+        throw new Error('The download failed. Check the internet connection and choose the keyboard again.');
+    }
+    if (!answer.ok) throw new Error(`The download failed (error ${answer.status}). Reload the page and try again.`);
+    return answer.arrayBuffer();
+}
+
+$('file').addEventListener('change', () => {
+    const file = $('file').files[0];
+    $('keyboard').value = '';
+    choose(async () => file?.arrayBuffer(), (version) => `${file.name}: version ${version}`);
 });
+
+$('keyboard').addEventListener('change', () => {
+    const { value, selectedOptions: [option] } = $('keyboard');
+    $('file').value = '';
+    choose(async () => {
+        if (!value) return null;
+        $('image').textContent = 'Downloading…';
+        return download(value);
+    }, () => `Ready: ${option.textContent}, release ${option.dataset.release}`);
+});
+
+// firmware/ is put next to this page when it is published
+// (.github/workflows/pages.yml); a checkout has none
+async function listRelease() {
+    let release = null;
+    try {
+        const answer = await fetch('firmware/index.json', { cache: 'no-cache' });
+        if (answer.ok) release = await answer.json();
+    } catch {
+        // Files of one's own still work
+    }
+    const names = Object.keys(KEYBOARDS).filter((k) => release?.files.includes(`${k}.signed.bin`));
+    $('release').hidden = !names.length;
+    $('no-release').hidden = names.length > 0;
+    $('own').open = !names.length;
+    if (!names.length) return;
+    $('notes').textContent = release.version;
+    $('notes').href = `https://github.com/Ziemniaczenka/rethink-zmk-config/releases/tag/${encodeURIComponent(release.version)}`;
+    for (const k of names) {
+        const option = new Option(KEYBOARDS[k], `firmware/${encodeURIComponent(release.version)}/${k}.signed.bin`);
+        option.dataset.release = release.version;
+        $('keyboard').add(option);
+    }
+}
 
 // Opens the bootloader's port around job(bootloader)
 async function withBootloader(job) {
@@ -192,6 +277,7 @@ window.addEventListener('beforeunload', (e) => {
 
 $('unsupported').hidden = 'serial' in navigator;
 buttons();
+listRelease();
 </script>
 </body>
 </html>

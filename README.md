@@ -18,7 +18,7 @@ The keymap and the settings from a browser, without building or flashing: on the
 1. Put the switch on wired and plug in USB.
 2. Open Studio in Chrome or Edge, press USB and pick the keyboard:
    - [zmk.studio](https://zmk.studio/), the official one, changes the keymap.
-   - ReThink's own also has the settings, and works in Firefox. It isn't online yet: [how to run it](docs/studio.md#rethinks-studio).
+   - [ReThink Studio](https://ziemniaczenka.github.io/rethink-studio/) also has the settings, and works in Firefox ([more](docs/studio.md#rethinks-studio)).
 3. Unlock the keyboard when Studio asks: Fn+ThinkVantage on the T420, Fn+F12 on the others.
 4. **Keymap:** click a key, then choose below what it does. The layers are on the left: the base, Fn and, on the T420, the embedded keypad.
    **Settings:** the pointing stick, how long until things switch off, the backlight, the LEDs and more ([all of them](docs/settings.md#the-settings)).
@@ -172,6 +172,7 @@ All of them log at ZMK debug level. The USB driver logs only warnings (at info l
 ├── scripts/build.sh             Build steps, shared by build.ps1, dev container and CI
 ├── scripts/matrix_scan.py       Maps a keyboard's matrix (rethink_scanner)
 ├── scripts/matrix_view.py       Shows the matrix live: stuck keys, chatter, keys not pressed yet
+├── scripts/flash_page_images.sh Puts the latest release's images on the flashing page (CI)
 ├── scripts/test_flash_page.mjs  Tests the browser flashing page's protocol code (Node)
 ├── docker/                      Build image
 ├── .devcontainer/               VS Code dev container
