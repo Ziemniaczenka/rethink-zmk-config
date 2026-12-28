@@ -1,0 +1,67 @@
+// The keyboard's state, for ZMK Studio's diagnostics page. Carried by the
+// custom subsystem "rethink__diag" (zmk/custom.proto). As with the settings
+// (settings.proto), nothing in here is about ReThink's keyboards: the firmware
+// words each line and names each action, and the page is drawn from that.
+//
+// The page asks again every few seconds while it is open.
+//
+// Rules for changes: fields are only added, never renumbered; a client shows an
+// unknown Level as INFO and skips fields it doesn't know.
+syntax = "proto3";
+
+package rethink.diag;
+
+message Request {
+    oneof request_type {
+        bool read = 1;
+        // An action's id
+        uint32 run = 2;
+    }
+}
+
+message Response {
+    oneof response_type {
+        ReadResponse read = 1;
+        RunResponse run = 2;
+    }
+}
+
+message ReadResponse {
+    repeated Group groups = 1;
+    // Something is running: worth asking again sooner
+    bool busy = 2;
+}
+
+message RunResponse {
+    // Why it wasn't started; empty: it was
+    string error = 1;
+}
+
+message Group {
+    // Stays the same between firmware versions
+    string key = 1;
+    string name = 2;
+    repeated Row rows = 3;
+    repeated Action actions = 4;
+}
+
+enum Level {
+    INFO = 0;
+    // Something is wrong, or wasn't right
+    WARNING = 1;
+}
+
+message Row {
+    string name = 1;
+    string value = 2;
+    Level level = 3;
+}
+
+message Action {
+    // On this connection only: a new firmware may number them differently
+    uint32 id = 1;
+    string name = 2;
+    string help = 3;
+    // Not now
+    bool disabled = 4;
+}

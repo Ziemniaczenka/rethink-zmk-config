@@ -13,9 +13,11 @@
  * code exists: mute, volume down/up, mic mute (F20, which Linux treats as mic
  * mute), brightness down/up, display (Win+P) and settings (Win+I) on F1-F9,
  * and the ThinkPad's sleep on 4, ScrLk on K, Pause on P, Break on B, SysRq
- * on S, the snipping tool (Win+Shift+S) on PrtSc. Fn lock (Fn+Esc and its
- * LED), Bluetooth and keyboard settings are left out for now. Fn+Space
- * cycles the backlight: low, high, off. Fn+F12 (the star, for functions of
+ * on S, the snipping tool (Win+Shift+S) on PrtSc. Bluetooth
+ * and keyboard settings are left out for now. Fn+Esc is Fn lock: F1-F11 then
+ * do without Fn what they do with it, and the other way round, whatever is on
+ * the two layers (rethink_fn_lock.dtsi). Fn+Space cycles the backlight: low,
+ * high, off. Fn+F12 (the star, for functions of
  * one's own) unlocks ZMK Studio.
  *
  * Fn+C (charge) shows the battery level on the Control Board's white LEDs.
@@ -35,6 +37,7 @@
 #include <dt-bindings/zmk/backlight.h>
 #include <dt-bindings/zmk/keys.h>
 #include <dt-bindings/rethink/cb_leds.h>
+#include <dt-bindings/rethink/fn_lock.h>
 #include <dt-bindings/rethink/trackpoint.h>
 
 #define FN 1
@@ -91,8 +94,8 @@
         fn_layer {
             display-name = "Fn";
             bindings = <
-                // Esc     F1          F2            F3            F4       F5            F6            F7         F8      F9         F10     F11     F12             Home    End     Insert  Delete
-                   &trans  &kp C_MUTE  &kp C_VOL_DN  &kp C_VOL_UP  &kp F20  &kp C_BRI_DN  &kp C_BRI_UP  &kp LG(P)  &tp_f8  &kp LG(I)  &trans  &trans  &studio_unlock  &trans  &trans  &trans  &trans
+                // Esc           F1          F2            F3            F4       F5            F6            F7         F8      F9         F10     F11     F12             Home    End     Insert  Delete
+                   &fnl FNL_TOG  &kp C_MUTE  &kp C_VOL_DN  &kp C_VOL_UP  &kp F20  &kp C_BRI_DN  &kp C_BRI_UP  &kp LG(P)  &tp_f8  &kp LG(I)  &trans  &trans  &studio_unlock  &trans  &trans  &trans  &trans
                 // `       1       2       3       4            5       6       7       8       9       0       -       =       Bksp
                    &trans  &trans  &trans  &trans  &kp C_SLEEP  &trans  &trans  &trans  &trans  &trans  &trans  &trans  &trans  &trans
                 // Tab     Q       W       E       R       T       Y       U       I       O       P                [       ]       \ ANSI  Enter

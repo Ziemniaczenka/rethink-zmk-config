@@ -1,0 +1,4 @@
+// Written by CMakeLists.txt: the commit this firmware was built from
+#pragma once
+
+#define RETHINK_VERSION "@RETHINK_VERSION@"

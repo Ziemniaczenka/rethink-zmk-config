@@ -1,0 +1,26 @@
+/*
+ * Copyright (c) 2026 Ziemniaczenka
+ * SPDX-License-Identifier: MIT
+ *
+ * Fn lock (src/fn_lock.c) for the FFC2 keyboards, which have an LED for it on
+ * their Esc key. Include after rethink_adapter.dtsi; the keymap binds
+ * &fnl FNL_TOG to Fn+Esc and has its Fn layer as layer 1.
+ */
+
+&rethink_adapter {
+    pwr-led-gpios = <&rethink_expander RETHINK_EXP_LEDPWR 0>;
+};
+
+/ {
+    behaviors {
+        fnl: fn_lock {
+            compatible = "rethink,behavior-fn-lock";
+            #binding-cells = <1>;
+            display-name = "Fn Lock";
+            fn-layer = <1>;
+            // F1-F11. Not F12: with Fn it unlocks ZMK Studio, which one stray
+            // press shouldn't
+            positions = <1 2 3 4 5 6 7 8 9 10 11>;
+        };
+    };
+};

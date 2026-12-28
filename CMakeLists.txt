@@ -19,11 +19,29 @@ if(CONFIG_RETHINK_SETTINGS_STUDIO)
 
   zephyr_library()
   nanopb_generate_cpp(rethink_proto_srcs rethink_proto_hdrs RELPATH ${CMAKE_CURRENT_SOURCE_DIR}
-                      ${CMAKE_CURRENT_SOURCE_DIR}/proto/rethink/settings.proto)
+                      ${CMAKE_CURRENT_SOURCE_DIR}/proto/rethink/settings.proto
+                      ${CMAKE_CURRENT_SOURCE_DIR}/proto/rethink/diag.proto)
   target_include_directories(${ZEPHYR_CURRENT_LIBRARY} PUBLIC ${CMAKE_CURRENT_BINARY_DIR})
   target_sources(${ZEPHYR_CURRENT_LIBRARY} PRIVATE ${rethink_proto_srcs} ${rethink_proto_hdrs})
   target_include_directories(app PUBLIC ${CMAKE_CURRENT_BINARY_DIR})
   add_dependencies(app ${ZEPHYR_CURRENT_LIBRARY})
+endif()
+
+if(CONFIG_RETHINK_DIAG)
+  target_sources(app PRIVATE src/studio/diag_subsystem.c src/studio/diag_groups.c)
+
+  # The release's tag or the commit, for the diagnostics. The checkout belongs
+  # to another user inside the build container, which git refuses by default.
+  execute_process(
+    COMMAND git -c safe.directory=* describe --tags --always --dirty
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    OUTPUT_VARIABLE RETHINK_VERSION OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+  if(NOT RETHINK_VERSION)
+    set(RETHINK_VERSION unknown)
+  endif()
+  configure_file(include/rethink/version.h.in ${CMAKE_CURRENT_BINARY_DIR}/include/rethink/version.h
+                 @ONLY)
+  target_include_directories(app PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/include)
 endif()
 
 if(CONFIG_RETHINK_PAIRING_BUTTON)
@@ -40,6 +58,10 @@ endif()
 
 if(CONFIG_RETHINK_IDLE_TIMER)
   target_sources(app PRIVATE src/idle_timer.c)
+endif()
+
+if(CONFIG_RETHINK_FN_LOCK)
+  target_sources(app PRIVATE src/fn_lock.c)
 endif()
 
 if(CONFIG_RETHINK_MATRIX)
@@ -72,6 +94,10 @@ endif()
 
 if(CONFIG_RETHINK_BACKLIGHT)
   target_sources(app PRIVATE src/backlight.c)
+endif()
+
+if(CONFIG_RETHINK_BACKLIGHT_TEST)
+  target_sources(app PRIVATE src/backlight_test.c)
 endif()
 
 if(CONFIG_RETHINK_POWER)

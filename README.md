@@ -63,6 +63,7 @@ The patches from framework-cb (its README says what each one does) and from `pat
 | `zmk/0005-studio-tell-what-a-mod-morph-holds.patch` | A key that does something else with Shift, Ctrl or Alt held (a mod-morph, such as Fn+F8) told ZMK Studio only its name; it now also tells its modifiers and what it does with and without them. [ReThink's Studio](docs/studio.md#rethinks-studio) shows them, the official one skips them |
 | `zmk/0006-studio-custom-subsystems.patch` | Lets a module add messages of its own to ZMK Studio's protocol. cormoran's [custom Studio protocol](https://github.com/cormoran/zmk/wiki/Available-Custom-Studio-RPC-aware-Branches), unchanged; ReThink's [settings](docs/settings.md) use it, the official Studio ignores it |
 | `zmk/0007-studio-layer-names-back-on-discard.patch` | Discard and "Restore Stock Settings" in ZMK Studio put the keys and the order of the layers back, but a renamed layer kept its new name until a restart; it now goes back too, and a new name alone counts as an unsaved change. And a keymap with spare layers that was never saved reported unsaved changes from the start; no longer |
+| `zmk/0008-keymap-layers-by-position.patch` | Lets a module choose, when a key is pressed, the layers it looks through. Fn lock (`src/fn_lock.c`) uses it to swap what F1-F11 do with and without Fn, whatever the keymap has there, without layers of its own; without such a module nothing changes |
 | `modules/msgs/zmk-studio-messages/0001-behaviors-field-for-what-a-mod-morph-holds.patch` | The field for that in ZMK Studio's message definitions |
 | `modules/msgs/zmk-studio-messages/0002-custom-subsystems.patch` | The messages for `zmk/0006`, also cormoran's |
 
@@ -191,7 +192,7 @@ All of them log at ZMK debug level. The USB driver logs only warnings (at info l
 │                                settings.h, reset_diag.h)
 ├── include/dt-bindings/rethink/ Keymap constants (trackpoint.h: TP_OFF, TP_ON, TP_TOG, TP_RECAL,
 │                                TP_RATE_UP, TP_RATE_DN, TP_PTS_TOG, TP_SCROLL_TOG)
-├── proto/rethink/               The settings' messages for ZMK Studio
+├── proto/rethink/               The settings' and diagnostics' messages for ZMK Studio
 ├── dts/bindings/                rethink,adapter-ctrl, rethink,pcal6416a, rethink,matrix,
 │                                rethink,backlight, rethink,trackpoint, rethink,reset-keys and
 │                                rethink,behavior-trackpoint

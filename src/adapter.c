@@ -253,6 +253,15 @@ void rethink_adapter_park(void) {
     }
 }
 
+// What the LEDs show outside the self-test, a bit for each
+static atomic_t led_wanted;
+static atomic_t selftesting;
+static atomic_t leds_dark;
+
+static bool led_shown(enum rethink_led led) {
+    return !atomic_get(&leds_dark) && atomic_test_bit(&led_wanted, led);
+}
+
 int rethink_adapter_led_set(enum rethink_led led, bool on) {
     if (!ready) {
         return -ENODEV;
@@ -262,7 +271,12 @@ int rethink_adapter_led_set(enum rethink_led led, bool on) {
         return -ENOTSUP;
     }
 
-    int err = led_apply(leds[led], on);
+    atomic_set_bit_to(&led_wanted, led, on);
+    if (atomic_get(&selftesting)) {
+        return 0;
+    }
+
+    int err = led_apply(leds[led], led_shown(led));
     if (err) {
         LOG_ERR("Failed to set %s LED (%d)", led_names[led], err);
     }
@@ -270,7 +284,20 @@ int rethink_adapter_led_set(enum rethink_led led, bool on) {
     return err;
 }
 
-#if IS_ENABLED(CONFIG_RETHINK_ADAPTER_LED_SELFTEST)
+void rethink_adapter_leds_dark(bool dark) {
+    // Kept without the adapter too: it may be about to start
+    if (atomic_set(&leds_dark, dark) == dark || !ready || atomic_get(&selftesting)) {
+        return;
+    }
+    for (size_t i = 0; i < RETHINK_LED_COUNT; i++) {
+        if (leds[i] != NO_PIN) {
+            led_apply(leds[i], led_shown(i));
+        }
+    }
+}
+
+#if IS_ENABLED(CONFIG_RETHINK_ADAPTER_LED_SELFTEST) || IS_ENABLED(CONFIG_RETHINK_DIAG)
+#define SELFTEST 1
 
 #define SELFTEST_STEP K_MSEC(300)
 
@@ -278,14 +305,19 @@ static void selftest(struct k_work *work);
 static K_WORK_DELAYABLE_DEFINE(selftest_work, selftest);
 static size_t selftest_step;
 
-// Lights each LED alone, then all of them, then turns them off. Steps for
+// Lights each LED alone, then all of them, then puts them back. Steps for
 // LEDs the keyboard does not have only show as log lines.
 static void selftest(struct k_work *work) {
     size_t count = RETHINK_LED_COUNT;
 
+    if (selftest_step > count) {
+        // First, so a change from here on is applied
+        atomic_clear(&selftesting);
+    }
     for (size_t i = 0; i < count; i++) {
         if (leds[i] != NO_PIN) {
-            rethink_adapter_led_set(i, selftest_step == count || i == selftest_step);
+            led_apply(leds[i], selftest_step > count ? led_shown(i)
+                                                     : selftest_step == count || i == selftest_step);
         }
     }
 
@@ -301,6 +333,21 @@ static void selftest(struct k_work *work) {
     }
 }
 
+static void selftest_start(k_timeout_t delay) {
+    if (!atomic_set(&selftesting, 1)) {
+        selftest_step = 0;
+        k_work_schedule(&selftest_work, delay);
+    }
+}
+
+int rethink_adapter_led_selftest(void) {
+    if (!ready) {
+        return -ENODEV;
+    }
+    selftest_start(K_NO_WAIT);
+    return 0;
+}
+
 #endif
 
 void rethink_adapter_power_down(void) {
@@ -308,7 +355,7 @@ void rethink_adapter_power_down(void) {
         return;
     }
 
-#if IS_ENABLED(CONFIG_RETHINK_ADAPTER_LED_SELFTEST)
+#if SELFTEST
     k_work_cancel_delayable(&selftest_work);
 #endif
 
@@ -377,7 +424,7 @@ static int adapter_init(void) {
             bl_detect_names[bl_state]);
 
 #if IS_ENABLED(CONFIG_RETHINK_ADAPTER_LED_SELFTEST)
-    k_work_schedule(&selftest_work, K_MSEC(500));
+    selftest_start(K_MSEC(500));
 #endif
 
     return 0;

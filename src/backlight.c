@@ -6,6 +6,7 @@
 #define DT_DRV_COMPAT rethink_backlight
 
 #include <math.h>
+#include <string.h>
 
 #include <zephyr/device.h>
 #include <zephyr/drivers/gpio.h>
@@ -20,6 +21,7 @@
 #include <rethink/backlight.h>
 #include <rethink/cb_leds.h>
 #include <rethink/idle_timer.h>
+#include <rethink/power.h>
 #include <rethink/settings.h>
 
 #if IS_ENABLED(CONFIG_RETHINK_ADAPTER)
@@ -45,15 +47,20 @@ BUILD_ASSERT(DT_NUM_INST_STATUS_OKAY(DT_DRV_COMPAT) == 1, "Exactly one rethink,b
 
 #define HAS(prop) DT_INST_NODE_HAS_PROP(0, prop)
 
-// Highest duty cycle at full brightness for "backlight max", to try a keyboard
-// out; above the Kconfig range (20) BUCK1 may not keep up
-#define SHELL_DUTY_LIMIT 50
+// The most the setting max_duty takes, to try a keyboard out; above the
+// Kconfig range (20) BUCK1 may not keep up
+#define DUTY_LIMIT 50
 #define KCONFIG_DUTY_LIMIT 20
+
+// ZMK's brightness at the low one of the two steps (CONFIG_ZMK_BACKLIGHT_BRT_STEP
+// on keyboards)
+#define LOW_STEP 50
 
 // Duty cycle changes ramp over the setting ramp_ms in steps of this
 #define RAMP_STEP_MS 10
 
 enum {
+    SET_LOW,
     SET_FULL,
     SET_IDLE_S,
     SET_USB_IDLE_S,
@@ -61,15 +68,21 @@ enum {
     SET_RESTORE,
 #endif
     SET_RAMP_MS,
+    SET_MAX_DUTY,
 };
 
 static const struct rethink_setting infos[] = {
-    // Only down from CONFIG_RETHINK_BACKLIGHT_MAX_DUTY, which protects the supply
+    [SET_LOW] = {.key = "low",
+                 .name = "Brightness, first step",
+                 .help = "Of the highest duty cycle, under Advanced. Less saves battery.",
+                 .unit = "%",
+                 .def = CONFIG_RETHINK_BACKLIGHT_LOW_PCT,
+                 .min = 10,
+                 .max = 100},
     [SET_FULL] = {.key = "full",
-                  .name = "Brightness",
-                  .help = "Of the brightest step; the others follow. Less saves battery.",
+                  .name = "Brightness, second step",
                   .unit = "%",
-                  .def = 100,
+                  .def = CONFIG_RETHINK_BACKLIGHT_FULL_PCT,
                   .min = 10,
                   .max = 100},
     [SET_IDLE_S] = {.key = "idle_s",
@@ -101,6 +114,17 @@ static const struct rethink_setting infos[] = {
                      .max = 2000,
                      RETHINK_SETTING_ZERO_IS("At once"),
                      .advanced = true},
+    [SET_MAX_DUTY] = {.key = "max_duty",
+                      .name = "Highest duty cycle",
+                      .help = "What 100 % brightness is. On the E580, 1 % takes about 5 mA from "
+                              "the battery.",
+                      .warning = "Too high for the keyboard's supply, the backlight flickers or "
+                                 "the keyboard restarts. Go up in small steps, on battery.",
+                      .unit = "%",
+                      .def = CONFIG_RETHINK_BACKLIGHT_MAX_DUTY,
+                      .min = 1,
+                      .max = DUTY_LIMIT,
+                      .advanced = true},
 };
 
 static void setting_changed(size_t s);
@@ -128,15 +152,15 @@ struct backlight_config {
 
 struct backlight_data {
     struct k_mutex lock;
-    // From DT and Kconfig; "backlight khz" and "backlight max" change them
-    // until reboot
+    // From DT; "backlight khz" changes it until reboot
     uint32_t period_ns;
-    uint8_t max_duty;
     uint8_t brightness;
     // Duty cycle in 0.01 % now, and the ramp toward ramp_to
     uint16_t duty;
     uint16_t ramp_from;
     uint16_t ramp_to;
+    // rethink_backlight_force()'s, or -1
+    int16_t forced;
     uint8_t ramp_step;
     uint8_t ramp_steps;
     bool powered;
@@ -254,7 +278,7 @@ static int ramp_start(const struct device *dev, uint16_t target) {
     data->ramp_to = target;
     data->ramp_step = 0;
     data->ramp_steps = ramp_steps();
-    if (setting(SET_RAMP_MS) == 0 || data->duty == target) {
+    if (setting(SET_RAMP_MS) == 0 || data->duty == target || data->forced >= 0) {
         k_work_cancel_delayable(&ramp_work);
         // Also applies a new PWM period
         int err = set_duty(dev, target);
@@ -284,12 +308,27 @@ static void ramp_handler(struct k_work *work) {
     k_mutex_unlock(&data->lock);
 }
 
+// The duty cycle in 0.01 % for ZMK's brightness: the two steps' settings, and
+// even between them for a brightness ZMK was given otherwise (&bl BL_SET)
+static uint16_t target_duty(uint8_t brightness) {
+    // Cycling from ZMK's start value of 1 gives 51
+    int b = brightness == LOW_STEP + 1 ? LOW_STEP : brightness;
+    int low = setting(SET_LOW);
+    int max = setting(SET_MAX_DUTY);
+
+    if (b <= LOW_STEP) {
+        return low * b * max / LOW_STEP;
+    }
+    return (low * (100 - b) + setting(SET_FULL) * (b - LOW_STEP)) * max / (100 - LOW_STEP);
+}
+
 // Call with data->lock held
 static int apply(const struct device *dev) {
     struct backlight_data *data = dev->data;
-    bool want = data->brightness > 0;
+    bool force = data->forced >= 0;
+    bool want = force ? data->forced > 0 : data->brightness > 0;
 
-    if (data->shut_down || data->held || data->idle || data->low_battery) {
+    if (data->shut_down || data->low_battery || (!force && (data->held || data->idle))) {
         want = false;
     } else if (want && !IS_ENABLED(CONFIG_RETHINK_BOOST_FITTED)) {
         if (!data->warned) {
@@ -314,7 +353,40 @@ static int apply(const struct device *dev) {
     }
 
     // Off: the power chain goes off once the ramp reaches 0
-    return ramp_start(dev, want ? data->brightness * data->max_duty * setting(SET_FULL) / 100 : 0);
+    return ramp_start(dev, !want ? 0 : force ? data->forced : target_duty(data->brightness));
+}
+
+int rethink_backlight_force(int duty) {
+    struct backlight_data *data = backlight->data;
+    int err;
+
+    k_mutex_lock(&data->lock, K_FOREVER);
+    if (duty > 0 && data->shut_down) {
+        err = -ESHUTDOWN;
+    } else if (duty > 0 && data->low_battery) {
+        err = -EAGAIN;
+    } else {
+        data->forced = MIN(duty, 10000);
+        err = apply(backlight);
+        if (!err && duty > 0 && !data->powered) {
+            err = -EACCES;
+        }
+    }
+    k_mutex_unlock(&data->lock);
+    return err;
+}
+
+void rethink_backlight_info(struct rethink_backlight_info *info) {
+    struct backlight_data *data = backlight->data;
+
+    k_mutex_lock(&data->lock, K_FOREVER);
+    *info = (struct rethink_backlight_info){
+        .duty = data->duty,
+        .max_duty = setting(SET_MAX_DUTY),
+        .unlocked = data->unlocked,
+        .low_battery = data->low_battery,
+    };
+    k_mutex_unlock(&data->lock);
 }
 
 static int backlight_set_brightness(const struct device *dev, uint32_t led, uint8_t value) {
@@ -414,7 +486,7 @@ RETHINK_IDLE_TIMER_DEFINE(idle_timer, idle_timeout_ms, idle_changed);
 static void setting_changed(size_t s) {
     struct backlight_data *data = backlight->data;
 
-    if (s == SET_FULL) {
+    if (s == SET_LOW || s == SET_FULL || s == SET_MAX_DUTY) {
         k_mutex_lock(&data->lock, K_FOREVER);
         apply(backlight);
         k_mutex_unlock(&data->lock);
@@ -458,8 +530,8 @@ static int backlight_init(const struct device *dev) {
 
     k_mutex_init(&data->lock);
     data->held = HOLD_FOR_SETTINGS;
+    data->forced = -1;
     data->period_ns = cfg->pwm.period;
-    data->max_duty = CONFIG_RETHINK_BACKLIGHT_MAX_DUTY;
 
     if (!pwm_is_ready_dt(&cfg->pwm)) {
         LOG_ERR("PWM not ready");
@@ -481,15 +553,23 @@ static int backlight_init(const struct device *dev) {
 
     rethink_idle_timer_start(&idle_timer);
 
-    LOG_INF("Ready: VLED_BL from %s, PWM %u Hz, max duty %d%%, backlit keyboard %s",
+    LOG_INF("Ready: VLED_BL from %s, PWM %u Hz, backlit keyboard %s",
             IS_ENABLED(CONFIG_RETHINK_BACKLIGHT_SUPPLY_BUCK1)  ? "BUCK1"
             : IS_ENABLED(CONFIG_RETHINK_BACKLIGHT_SUPPLY_VBAT) ? "VBAT"
                                                                : "VSYS",
-            (uint32_t)(NSEC_PER_SEC / data->period_ns), data->max_duty, detect_name());
+            (uint32_t)(NSEC_PER_SEC / data->period_ns), detect_name());
     return 0;
 }
 
 #if HOLD_FOR_SETTINGS
+static bool cut_short(void) {
+#if IS_ENABLED(CONFIG_RETHINK_POWER)
+    return rethink_power_cut_short();
+#else
+    return false;
+#endif
+}
+
 // After ZMK's backlight loaded its state, which only set the brightness while
 // held. Only the first commit: a later settings_load() leaves it alone.
 static int backlight_settings_commit(void) {
@@ -498,7 +578,9 @@ static int backlight_settings_commit(void) {
     if (!data->held) {
         return 0;
     }
-    if (!setting(SET_RESTORE)) {
+    // Nor after a start that was cut short: with a duty cycle too high for the
+    // supply, the backlight coming back by itself could do that each time
+    if (!setting(SET_RESTORE) || cut_short()) {
         // As at a first start; still held, so nothing is powered yet
         zmk_backlight_set_brt(CONFIG_ZMK_BACKLIGHT_BRT_START);
         if (!IS_ENABLED(CONFIG_ZMK_BACKLIGHT_ON_START)) {
@@ -531,7 +613,7 @@ static long arg_in(const struct shell *sh, const char *arg, long min, long max) 
 
 static void print_state(const struct shell *sh, const struct backlight_data *data) {
     shell_print(sh, "Brightness %d%%: duty %u.%02u%% (max %d%%), PWM %u Hz, power chain %s",
-                data->brightness, data->duty / 100, data->duty % 100, data->max_duty,
+                data->brightness, data->duty / 100, data->duty % 100, setting(SET_MAX_DUTY),
                 (uint32_t)(NSEC_PER_SEC / data->period_ns), data->powered ? "on" : "off");
     shell_print(sh, "Backlit keyboard %s%s%s%s", detect_name(),
                 data->unlocked ? ", unlocked by user" : "",
@@ -565,7 +647,7 @@ static int cmd_khz(const struct shell *sh, size_t argc, char **argv) {
 
 static int cmd_max(const struct shell *sh, size_t argc, char **argv) {
     struct backlight_data *data = backlight->data;
-    long max = arg_in(sh, argv[1], 1, SHELL_DUTY_LIMIT);
+    long max = arg_in(sh, argv[1], 1, DUTY_LIMIT);
 
     if (max < 0) {
         return max;
@@ -574,19 +656,78 @@ static int cmd_max(const struct shell *sh, size_t argc, char **argv) {
         shell_warn(sh, "Above %d%%: BUCK1 (200 mA) may not keep up; watch VLED_BL and BL_5V",
                    KCONFIG_DUTY_LIMIT);
     }
+
+    int err = rethink_setting_set(&rethink_settings_3_backlight, SET_MAX_DUTY, max,
+                                  RETHINK_SETTING_TRY);
+
     k_mutex_lock(&data->lock, K_FOREVER);
-    data->max_duty = max;
-    int err = apply(backlight);
     print_state(sh, data);
     k_mutex_unlock(&data->lock);
     return err;
 }
 
+#if IS_ENABLED(CONFIG_RETHINK_BACKLIGHT_TEST)
+static int cmd_test(const struct shell *sh, size_t argc, char **argv) {
+    struct rethink_backlight_test t;
+    int shown = 0;
+    bool last = argc > 1 && strcmp(argv[1], "last") == 0;
+    bool told = false;
+
+    if (argc > 1 && !last) {
+        shell_error(sh, "Expected last, not %s", argv[1]);
+        return -EINVAL;
+    }
+
+    int err = last ? 0 : rethink_backlight_test_start();
+
+    if (err) {
+        shell_error(sh, "Running already");
+        return err;
+    }
+    if (!last) {
+        shell_print(sh, "Leave the keyboard alone for up to 30 s; a key press ends the test.");
+    }
+    shell_print(sh, "Duty  Battery current  Voltage  A full battery lasts");
+    do {
+        k_msleep(100);
+        rethink_backlight_test_get(&t);
+        if (t.unplug && !told) {
+            shell_print(sh, "USB power didn't switch off. Unplug USB now, plug it in when all four "
+                            "white LEDs pulse again, then: backlight test last");
+            told = true;
+        }
+        for (; shown < t.count; shown++) {
+            if (shown == 0) {
+                shell_print(sh, "Dark: the board takes %u mA, %u mV", t.dark_ma, t.dark_mv);
+            }
+            shell_print(sh, "%3u %%  %12u mA  %4u mV  %d h", t.steps[shown].duty,
+                        t.steps[shown].ma, t.steps[shown].mv,
+                        rethink_backlight_test_hours(t.steps[shown].ma));
+        }
+    } while (t.running);
+    if (t.usb_failed[0]) {
+        shell_print(sh, "With USB plugged in: %s", t.usb_failed);
+    }
+    shell_print(sh, "%s", t.result ? t.result : "Not run since the start");
+    if (t.done) {
+        char advice[96];
+
+        rethink_backlight_test_advice(&t, advice, sizeof(advice));
+        shell_print(sh, "Suggested: %s. Now %d %%", advice, setting(SET_MAX_DUTY));
+    }
+    return 0;
+}
+#endif
+
 SHELL_STATIC_SUBCMD_SET_CREATE(
     backlight_cmds,
+    SHELL_COND_CMD_ARG(CONFIG_RETHINK_BACKLIGHT_TEST, test, NULL,
+                       "[last]: battery current at rising duty cycles, and the highest to use; "
+                       "last: the last result again",
+                       cmd_test, 1, 1),
     SHELL_CMD_ARG(khz, NULL, "<1-100>: PWM frequency in kHz, until reboot", cmd_khz, 2, 0),
     SHELL_CMD_ARG(max, NULL,
-                  "<1-" STRINGIFY(SHELL_DUTY_LIMIT) ">: duty cycle at full brightness, %, until reboot",
+                  "<1-" STRINGIFY(DUTY_LIMIT) ">: duty cycle at full brightness, %, until reboot",
                   cmd_max, 2, 0),
     SHELL_SUBCMD_SET_END);
 

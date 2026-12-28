@@ -103,6 +103,7 @@ static bool encode_settings(pb_ostream_t *stream, const pb_field_t *field, void 
             .key = TEXT(s->key),
             .name = TEXT(s->name),
             .help = TEXT(s->help),
+            .warning = TEXT(s->warning),
             .unit = TEXT(s->unit),
             .type = type_of(s),
             .has_value = true,

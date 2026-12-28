@@ -273,6 +273,10 @@ static int starts_init(void) {
 }
 
 SYS_INIT(starts_init, APPLICATION, 0);
+
+bool rethink_power_cut_short(void) { return found.count > 0; }
+#else
+bool rethink_power_cut_short(void) { return false; }
 #endif // RESET_LOOP
 
 FUNC_NORETURN void rethink_power_off(uint32_t wake) {
@@ -282,6 +286,9 @@ FUNC_NORETURN void rethink_power_off(uint32_t wake) {
         k_work_cancel_delayable(&stable_work);
         starts_save(0, (wake & RETHINK_POWER_SHIP) ? SHIP_LOW_BATTERY : SHIP_NONE);
     }
+#endif
+#if IS_ENABLED(CONFIG_RETHINK_ADAPTER)
+    rethink_adapter_leds_dark(true);
 #endif
     // Not for the sleep after minutes unused: no lights when nobody touches it
     if (!(wake & RETHINK_WAKE_KEYS)) {

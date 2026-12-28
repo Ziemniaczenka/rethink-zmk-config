@@ -15,7 +15,8 @@
 //   watchdog resets the board a few seconds later. A watchdog reset without
 //   a record means the timer interrupt didn't run: the system timer stopped
 //   (a lost GRTC compare event, DevZone 129122), or interrupts took all
-//   the time.
+//   the time. Only in builds with a shell: its timer wakes the nRF twice a
+//   second.
 //
 // The record is kept in the last 256 bytes of RAM, which the linker leaves
 // unused (it rounds RAM down to whole kilobytes; MCUboot too) and a reset
@@ -54,6 +55,7 @@ BUILD_ASSERT(RECORD_ADDR >= LINKED_RAM_END, "The record must lie past the linked
 // Without the work queue this long: a stall. The watchdog (8 s, fed by the
 // work queue every 2 s) resets the board from 6 s on.
 #define STALL_MS 4000
+#define STALLS IS_ENABLED(CONFIG_SHELL)
 
 enum kind {
     KIND_NONE,
@@ -156,11 +158,13 @@ static void note_frame(struct trace *t, uintptr_t sp, uintptr_t end) {
     }
 }
 
+#if STALLS
 // A thread stopped with its exception frame at sp
 static void note_thread(struct trace *t, struct k_thread *thread, uintptr_t sp) {
     note_name(t, thread);
     note_frame(t, sp, stack_end(thread, sp));
 }
+#endif
 
 void k_sys_fatal_error_handler(unsigned int reason, const struct arch_esf *esf) {
     struct record r = {
@@ -188,6 +192,7 @@ void k_sys_fatal_error_handler(unsigned int reason, const struct arch_esf *esf) 
     CODE_UNREACHABLE;
 }
 
+#if STALLS
 static atomic_t beat;
 
 static void heartbeat(struct k_work *work);
@@ -234,6 +239,7 @@ static void check(struct k_timer *timer) {
 }
 
 static K_TIMER_DEFINE(check_timer, check, NULL);
+#endif // STALLS
 
 static const struct {
     uint32_t flag;
@@ -295,6 +301,24 @@ static const char *fatal_str(uint32_t reason) {
     }
 }
 
+bool rethink_reset_diag_cause(char *buf, size_t len) {
+    cause_str(buf, len);
+    return last.kind != KIND_NONE || (reset_cause & (RESET_WATCHDOG | RESET_CPU_LOCKUP));
+}
+
+bool rethink_reset_diag_record(char *buf, size_t len) {
+    if (last.kind == KIND_NONE) {
+        return false;
+    }
+
+    const char *what = last.kind == KIND_FATAL ? fatal_str(last.reason) : "stall";
+
+    snprintk(buf, len, "%s in %s at %u s, pc %08x lr %08x, build %08x", what, last.running.name,
+             last.uptime_ms / 1000, last.running.pc, last.running.lr, last.build);
+    return true;
+}
+
+#if IS_ENABLED(CONFIG_SHELL)
 static void print_trace(const struct shell *sh, const struct trace *t) {
     char buf[TRACE_LEN * 11 + 1];
     size_t pos = 0;
@@ -350,6 +374,7 @@ void rethink_reset_diag_print(const struct shell *sh) {
     shell_print(sh, "Addresses: addr2line with out/elf/<build>-%08x.elf%s (docs/diagnostics.md)",
                 last.build, last.build == build_stamp() ? "" : ", an earlier build");
 }
+#endif // CONFIG_SHELL
 
 static int reset_diag_init(void) {
     char buf[112];
@@ -373,14 +398,17 @@ static int reset_diag_init(void) {
         rethink_cb_leds_error(RETHINK_ERR_CRASH, true);
     }
 
+#if STALLS
     atomic_set(&beat, k_uptime_get_32());
     k_work_schedule(&beat_work, K_SECONDS(1));
     k_timer_start(&check_timer, K_MSEC(500), K_MSEC(500));
+#endif
     return 0;
 }
 
 SYS_INIT(reset_diag_init, APPLICATION, CONFIG_APPLICATION_INIT_PRIORITY);
 
+#if IS_ENABLED(CONFIG_SHELL)
 // Tests of both records
 
 static int cmd_crash(const struct shell *sh, size_t argc, char **argv) {
@@ -412,3 +440,4 @@ SHELL_STATIC_SUBCMD_SET_CREATE(diag_cmds,
                                SHELL_SUBCMD_SET_END);
 
 SHELL_CMD_REGISTER(diag, &diag_cmds, "Tests of the reset records shown by \"ble log\"", NULL);
+#endif // CONFIG_SHELL

@@ -59,12 +59,25 @@ enum rethink_anim {
     RETHINK_ANIM_COUNT,
 };
 
+// Something that takes a while, in place of everything else the LEDs show
+enum rethink_leds_task {
+    RETHINK_LEDS_TASK_NONE,
+    // The middle two, steady: they don't disturb a current measurement
+    RETHINK_LEDS_TASK_WORKING,
+    // All four pulse: unplug USB, or plug it in
+    RETHINK_LEDS_TASK_CABLE,
+};
+
 // The Control Board's LEDs (src/cb_leds.c, CONFIG_RETHINK_CB_LEDS)
 #if IS_ENABLED(CONFIG_RETHINK_CB_LEDS)
 // Error shown for a while (red, the number in binary on the white LEDs) or
 // cleared; from any thread, also before the LEDs are up
 void rethink_cb_leds_error(uint8_t code, bool on);
+// The errors shown now, a bit for each number; their names
+uint16_t rethink_cb_leds_errors(void);
+const char *rethink_cb_leds_error_name(uint8_t code);
 void rethink_cb_leds_anim(enum rethink_anim anim);
+void rethink_cb_leds_task(enum rethink_leds_task task);
 // A level (backlight) on the white LEDs as a bar, moving from one to another
 void rethink_cb_leds_bar(int from_pct, int to_pct);
 // The battery level on the white LEDs for a few seconds
@@ -79,6 +92,7 @@ void rethink_cb_leds_off(void);
 #else
 static inline void rethink_cb_leds_error(uint8_t code, bool on) {}
 static inline void rethink_cb_leds_anim(enum rethink_anim anim) {}
+static inline void rethink_cb_leds_task(enum rethink_leds_task task) {}
 static inline void rethink_cb_leds_bar(int from_pct, int to_pct) {}
 static inline void rethink_cb_leds_show_battery(void) {}
 static inline void rethink_cb_leds_battery_mv(int mv) {}

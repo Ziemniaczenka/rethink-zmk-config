@@ -1,0 +1,23 @@
+# Copyright (c) 2026 Ziemniaczenka
+# SPDX-License-Identifier: MIT
+
+description: |
+  Fn lock: &fnl FNL_TOG, FNL_ON or FNL_OFF, from dt-bindings/rethink/fn_lock.h.
+  While it is on, the keys in positions do without Fn what they do with it,
+  and the other way round, whatever the keymap has there: src/fn_lock.c.
+
+compatible: "rethink,behavior-fn-lock"
+
+include: one_param.yaml
+
+properties:
+  fn-layer:
+    type: int
+    required: true
+    description: The layer the Fn key switches on.
+  positions:
+    type: array
+    required: true
+    description: |
+      The keys it swaps, by their place in the keymap. Leave out the one that
+      unlocks ZMK Studio: a single press would unlock it.

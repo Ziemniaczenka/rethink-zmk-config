@@ -17,6 +17,7 @@
 #include <zmk/events/usb_conn_state_changed.h>
 #include <zmk/usb.h>
 
+#include <rethink/adapter.h>
 #include <rethink/power.h>
 
 LOG_MODULE_DECLARE(zmk, CONFIG_ZMK_LOG_LEVEL);
@@ -28,8 +29,10 @@ LOG_MODULE_DECLARE(zmk, CONFIG_ZMK_LOG_LEVEL);
 
 static const struct gpio_dt_spec mode_switch = GPIO_DT_SPEC_GET(SWITCH, gpios);
 
+static atomic_t held;
+
 static bool should_be_off(void) {
-    return gpio_pin_get_dt(&mode_switch) == 0 && !zmk_usb_is_powered();
+    return !atomic_get(&held) && gpio_pin_get_dt(&mode_switch) == 0 && !zmk_usb_is_powered();
 }
 
 bool rethink_wired_off_pending(void) { return should_be_off(); }
@@ -49,7 +52,13 @@ static void power_off(struct k_work *work) {
 static K_WORK_DELAYABLE_DEFINE(off_work, power_off);
 
 static void evaluate(void) {
-    if (should_be_off()) {
+    bool off = should_be_off();
+
+#if IS_ENABLED(CONFIG_RETHINK_ADAPTER)
+    // At once, with the animation: the Fn lock LED would stay until the end
+    rethink_adapter_leds_dark(off);
+#endif
+    if (off) {
         // Keeps a pending countdown running
         k_work_schedule(&off_work, DELAY);
     } else {
@@ -60,6 +69,11 @@ static void evaluate(void) {
 static int usb_listener(const zmk_event_t *eh) {
     evaluate();
     return ZMK_EV_EVENT_BUBBLE;
+}
+
+void rethink_wired_off_hold(bool hold) {
+    atomic_set(&held, hold);
+    evaluate();
 }
 
 ZMK_LISTENER(rethink_wired_off, usb_listener);

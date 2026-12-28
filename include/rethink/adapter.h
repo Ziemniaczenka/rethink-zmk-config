@@ -47,7 +47,15 @@ int rethink_adapter_pump_set(bool on);
 // -ENODEV without the adapter, -ENOTSUP if the keyboard has no such LED
 int rethink_adapter_led_set(enum rethink_led led, bool on);
 
+// All of them dark, whatever they are set to, until called with false: for the
+// way to power-off, which ends the animation and the backlight first
+void rethink_adapter_leds_dark(bool dark);
+
 const char *rethink_adapter_led_name(enum rethink_led led);
+
+// Lights each LED alone, then all of them (about 2 s), then puts them back.
+// Returns at once. -ENODEV without the adapter.
+int rethink_adapter_led_selftest(void);
 
 // Pins nothing drives back to their resting levels (idle-gpios, KBD_BL_DTCT),
 // status LEDs off. For code that reconfigured them, such as the bring-up tests.

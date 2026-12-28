@@ -17,11 +17,16 @@ A keyboard shows those of its own parts. The defaults come from Kconfig ([config
 | | Off when unused | 10 min | 0 (never) to 240 |
 | | *Negative inertia, drift correction (IBM sticks), reset after power-on, sideways dead zone, slower while still* | | |
 | Keys | Debounce, pressing and letting go: longer for a worn key that types twice | 5 ms | 1-50 |
-| Backlight | Brightness, of the brightest step the firmware allows | 100 % | 10-100 |
+| Fn lock (T480, E480, E580) | F1-F11 without Fn: F1-F11, or the keycap symbols. Fn+Esc switches it | F1-F11 | |
+| | After switching on: as it was left, F1-F11, or the symbols | as left | |
+| | LED lights: with the symbols, with F1-F11 (as on newer ThinkPads), or never | with the symbols | |
+| | LED off when unused, on battery | 180 s | 0 (never) to 1800 |
+| Backlight | Brightness of the first step and of the second, in percent of the highest duty cycle | 50, 100 %, E480 40, 80 % | 10-100 |
 | | Off when unused, on battery | 30 s | 0 (never) to 600 |
 | | Off when unused, with USB power | never | 0 (never) to 600 |
 | | Remember after switching off | off | |
 | | *Fading* | 250 ms | 0-2000 |
+| | *Highest duty cycle*: what 100 % brightness is. Over about 20 % the supply may not keep up: flicker, or a restart. The [self-test](diagnostics.md#backlight-self-test) finds how high a keyboard may go. After a start that was cut short, the backlight stays dark whatever "Remember" says | 10 %, E480 and E580 20 % | 1-50 |
 | Status LEDs | Brightness of the white ones, of the RGB one | 80 % | 0-100 |
 | | On or off: switching on, switching off, plugging in USB, stick keys, embedded keypad, backlight level, charging, charged, low battery, connected | on | |
 | | Connecting, at most | 10 s | 0 (off) to 60 |
@@ -62,9 +67,9 @@ One entry in the driver's table, and read it with `rethink_setting_get()` where 
                    RETHINK_SETTING_ZERO_IS("Never")},
 ```
 
-A driver's first setting also needs `select RETHINK_SETTINGS` and `RETHINK_SETTINGS_GROUP_DEFINE(id, "key", "Name", table, changed)`; `changed` (or `NULL`) is called when a value changes, but not for those loaded at a start: a timer started before that needs a look at them then (`src/idle_timer.c`). The page shows the groups in the order of their `id`, hence its number. The keys are the names in flash (`rethink/<group>/<setting>`): don't rename them once released. `.advanced` folds a setting away.
+A driver's first setting also needs `select RETHINK_SETTINGS` and `RETHINK_SETTINGS_GROUP_DEFINE(id, "key", "Name", table, changed)`; `changed` (or `NULL`) is called when a value changes, but not for those loaded at a start: a timer started before that needs a look at them then (`src/idle_timer.c`). The page shows the groups in the order of their `id`, hence its number. The keys are the names in flash (`rethink/<group>/<setting>`): don't rename them once released. `.advanced` folds a setting away, `.warning` is a line the page shows so that it is seen.
 
-Not for: hardware options (`config/rethink.conf`; a wrong one can drive a pin against a jumper), and limits that protect the cell or the board (the voltages at which the backlight and the keyboard switch off, the backlight's highest duty cycle), nor the pairing button's times, the way out of a wrong setting.
+Not for: hardware options (`config/rethink.conf`; a wrong one can drive a pin against a jumper), and limits that protect the cell or the board (the voltages at which the backlight and the keyboard switch off), nor the pairing button's times, the way out of a wrong setting.
 
 ## Towards ZMK
 

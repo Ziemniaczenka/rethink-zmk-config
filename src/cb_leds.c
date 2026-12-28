@@ -418,6 +418,15 @@ static const char *error_name(int code) {
     return code < ARRAY_SIZE(error_names) && error_names[code] ? error_names[code] : "?";
 }
 
+const char *rethink_cb_leds_error_name(uint8_t code) { return error_name(code); }
+
+uint16_t rethink_cb_leds_errors(void) {
+    k_mutex_lock(&lock, K_FOREVER);
+    uint16_t e = errors;
+    k_mutex_unlock(&lock);
+    return e;
+}
+
 static void tick(struct k_work *work);
 static K_WORK_DELAYABLE_DEFINE(tick_work, tick);
 
@@ -747,6 +756,21 @@ static void layer_profile(struct frame *f, int64_t now, bool connected) {
     want(f, left > FADE_MS ? left - FADE_MS : TICK_MS);
 }
 
+static enum rethink_leds_task task;
+
+static void layer_task(struct frame *f, int64_t now) {
+    if (task == RETHINK_LEDS_TASK_WORKING) {
+        f->level[LED_W2] = f->level[LED_W3] = 255;
+    } else {
+        uint8_t level = breathe(now, PULSE_MS);
+
+        for (int i = 0; i < 4; i++) {
+            f->level[LED_W1 + i] = level;
+        }
+        want(f, TICK_MS);
+    }
+}
+
 static void compose(struct frame *f, int64_t now) {
     bool connected = host_connected();
 
@@ -756,6 +780,10 @@ static void compose(struct frame *f, int64_t now) {
         if (anim == RETHINK_ANIM_OFF) {
             layer_anim(f, now);
         }
+        return;
+    }
+    if (task != RETHINK_LEDS_TASK_NONE) {
+        layer_task(f, now);
         return;
     }
     if (usb_powered()) {
@@ -900,6 +928,13 @@ void rethink_cb_leds_anim(enum rethink_anim a) {
     if (a < RETHINK_ANIM_COUNT && anim_wanted(a)) {
         show_anim(a);
     }
+}
+
+void rethink_cb_leds_task(enum rethink_leds_task t) {
+    k_mutex_lock(&lock, K_FOREVER);
+    task = t;
+    k_mutex_unlock(&lock);
+    kick();
 }
 
 static void show_bar(int from_pct, int to_pct) {

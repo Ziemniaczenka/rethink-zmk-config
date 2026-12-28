@@ -104,6 +104,8 @@ message Setting {
     repeated Choice choices = 11;
     // For the few who know what it does
     bool advanced = 12;
+    // What can go wrong with it; empty for most
+    string warning = 13;
 }
 
 message Choice {

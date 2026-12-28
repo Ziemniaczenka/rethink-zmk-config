@@ -29,6 +29,7 @@ The picture shows ISO and ANSI at once, as one firmware runs both: the ISO keybo
 [ReThink Studio](https://ziemniaczenka.github.io/rethink-studio/) is a [fork](https://github.com/Ziemniaczenka/rethink-studio) of ZMK Studio. Connecting and remapping work the same; it adds:
 
 - A Settings page: the pointing stick, the backlight, the LEDs, when things switch off when unused, and the keys' debounce ([all of them](settings.md#the-settings)). In effect at once, kept with Save, like the keymap. Needs firmware from 2026-12-25 or later.
+- A Diagnostics page: battery, Bluetooth, pointing stick, backlight, the last restart's cause, and a few tests ([what it shows](diagnostics.md#in-rethinks-studio)). Needs firmware from 2026-12-28 or later.
 - [Export and import](#export-and-import) of the keymap and the settings.
 - What a key does with Ctrl, Alt or Shift held, one per line below the keyboard, for keys the keymap gives several actions (Fn+F8). To see only: they are set in the keymap file. Needs firmware from 2026-12-25 or later.
 - Names on all keys, also the layer, stick and media ones.
@@ -51,4 +52,4 @@ A keymap without the unlock key can't be changed back in Studio. Hold the Contro
 
 ## After a firmware update
 
-Once saved in Studio, the keymap lives in the keyboard's flash and stays through updates, so a new firmware's keymap doesn't show until "Restore Stock Settings" in Studio (which also resets the settings) or the pairing button with Esc.
+The keys changed in Studio live in the keyboard's flash and stay through updates; the others follow the new firmware. "Restore Stock Settings" in Studio (which also resets the settings) or the pairing button with Esc puts all of them back to the firmware's.

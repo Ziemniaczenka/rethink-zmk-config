@@ -25,6 +25,8 @@ On battery, the keyboard sleeps after 30 minutes unused; any key wakes it, but i
 
 Fn is the bottom-left key. It does what the keycaps show, where a standard key code for it exists. F1-F12 are F1-F12 without Fn.
 
+**Fn lock** (T480, E480, E580): Fn+Esc swaps the two for F1-F11, so they do what the keycaps show without Fn, and are F1-F11 with it. The LED on Esc lights meanwhile. F12 isn't swapped: with Fn it unlocks ZMK Studio. In the [settings](settings.md#the-settings): what they do after switching on, when the LED lights and for how long.
+
 | Function | T420, T60 | L420 | T430 | T480, E480, E580 |
 | --- | --- | --- | --- | --- |
 | Pointing stick on, off | Fn+F8 | Fn+F8 | Fn+F5 | Fn+F8 |
@@ -33,6 +35,7 @@ Fn is the bottom-left key. It does what the keycaps show, where a standard key c
 | Press-to-select: pressing the stick clicks | Alt+Fn+F8 | Alt+Fn+F8 | Alt+Fn+F5 | (the stick lacks it) |
 | Battery level on the white LEDs | ThinkVantage | Fn+C | ThinkVantage | Fn+C |
 | Unlock ZMK Studio | Fn+ThinkVantage (T420) | | | Fn+F12 (star) |
+| Fn lock | | | | Fn+Esc |
 | Embedded keypad on, off | Fn+ScrLk | Fn+F10 | | |
 | Keyboard backlight: low, high, off | | | Fn+Space | Fn+Space |
 | Screen brightness down, up | Fn+End, Fn+Home | Fn+Delete, Fn+Home | Fn+F8, Fn+F9 | Fn+F5, Fn+F6 |

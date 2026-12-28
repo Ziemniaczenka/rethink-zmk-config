@@ -44,6 +44,10 @@
 // half a second after USB power comes, an offer of 1.5 A or 3 A raises the
 // limit to 1.5 A, the nPM1300's maximum. Unplugging returns it to 500 mA.
 //
+// rethink_pmic_run_from_battery(): VBUSSUSPEND, for the backlight's self-test
+// (src/backlight_test.c). The nPM1300 keeps it until told otherwise, through a
+// reset of the nRF too, so it is cleared at boot.
+//
 // "pmic" shows the bucks' status and the battery current, now and as last
 // read on battery (every 2 s), to see the state after plugging in USB, what
 // was done to BUCK2, and the USB input limit.
@@ -83,6 +87,9 @@ static const struct device *const charger = DEVICE_DT_GET(DT_NODELABEL(npm1300_c
 // BUCKSTATUS [5:4]: BUCK2's mode, 2 = PWM
 #define BUCK2_MODE(status) (((status) >> 4) & 3U)
 #define BUCK_MODE_PWM 2U
+
+#define VBUSIN_BASE 0x02U
+#define VBUSIN_SUSPEND 0x03U
 
 // BUCKSTATUS, or a negative error
 static int buck_status(void) {
@@ -292,7 +299,109 @@ ZMK_LISTENER(rethink_pmic_vbus, vbus_listener);
 ZMK_SUBSCRIPTION(rethink_pmic_vbus, zmk_usb_conn_state_changed);
 #endif // CONFIG_RETHINK_USB_1500MA
 
+// Powering off: rethink_pmic_quiet
+static atomic_t quiet;
+
+int rethink_pmic_run_from_battery(bool on) {
+    if (!device_is_ready(pmic) || (on && atomic_get(&quiet))) {
+        return -ENODEV;
+    }
+
+    int err = mfd_npm13xx_reg_write(pmic, VBUSIN_BASE, VBUSIN_SUSPEND, on);
+
+    // Back is what matters
+    for (int i = 0; err && !on && i < 5; i++) {
+        k_msleep(10);
+        err = mfd_npm13xx_reg_write(pmic, VBUSIN_BASE, VBUSIN_SUSPEND, 0U);
+    }
+    if (err) {
+        LOG_ERR("USB input not switched %s (%d)", on ? "off" : "back on", err);
+    }
+#if IS_ENABLED(CONFIG_RETHINK_USB_1500MA)
+    if (!on && !atomic_get(&vbus_quiet)) {
+        k_work_reschedule(&vbus_work, VBUS_DELAY);
+    }
+#endif
+    return err;
+}
+
+#if IS_ENABLED(CONFIG_SENSOR)
+#define ADC_BASE 0x05U
+#define ADC_IBAT_STATUS 0x10U
+// From ADCIBATMEASSTATUS on: the current's bits 9-2 and, in [5:4], 1-0
+#define ADC_IBAT_MSB 8
+#define ADC_LSB_B 10
+#define IBAT_INVALID BIT(4)
+#define IBAT_MODE(status) (((status) >> 2) & 3U)
+#define IBAT_MODE_DISCHARGE 1U
+#define DISCHARGE_LIMIT_UA DT_PROP(DT_NODELABEL(npm1300_charger), dischg_limit_microamp)
+
+// Zephyr's driver takes a reading for a discharge only if the status is exactly
+// 0x04, and as 0 mA otherwise. But the datasheet has the charge current's scale
+// in the two lowest bits, and that needn't be 0 when charging was just paused.
+static int discharge_read(struct rethink_pmic_battery *b) {
+    uint8_t adc[ADC_LSB_B + 1];
+    int err = mfd_npm13xx_reg_read_burst(pmic, ADC_BASE, ADC_IBAT_STATUS, adc, sizeof(adc));
+
+    if (err) {
+        return err;
+    }
+    b->ua_status = adc[0];
+    b->ua_raw = (adc[ADC_IBAT_MSB] << 2) | ((adc[ADC_LSB_B] >> 4) & 3U);
+    b->ua_valid = !(b->ua_status & IBAT_INVALID);
+    if (b->ua_valid && IBAT_MODE(b->ua_status) == IBAT_MODE_DISCHARGE) {
+        b->ua = -(int32_t)((int64_t)b->ua_raw * DISCHARGE_LIMIT_UA * 112 / 100 / 1023);
+    }
+    return 0;
+}
+
+int rethink_pmic_battery(struct rethink_pmic_battery *b, bool measure) {
+    struct sensor_value mv, ma, charge, error, vbus_in;
+
+    if (!device_is_ready(charger) || atomic_get(&quiet)) {
+        return -ENODEV;
+    }
+
+    int err = measure ? sensor_sample_fetch(charger) : 0;
+
+#define GET(_chan, _val)                                                                           \
+    err = err ? err : sensor_channel_get(charger, (enum sensor_channel)(_chan), _val)
+    GET(SENSOR_CHAN_GAUGE_VOLTAGE, &mv);
+    GET(SENSOR_CHAN_GAUGE_AVG_CURRENT, &ma);
+    GET(SENSOR_CHAN_NPM13XX_CHARGER_STATUS, &charge);
+    GET(SENSOR_CHAN_NPM13XX_CHARGER_ERROR, &error);
+    GET(SENSOR_CHAN_NPM13XX_CHARGER_VBUS_STATUS, &vbus_in);
+#undef GET
+    if (err) {
+        return err;
+    }
+    *b = (struct rethink_pmic_battery){
+        .mv = mv.val1 * 1000 + mv.val2 / 1000,
+        .ua = (int32_t)sensor_value_to_micro(&ma),
+        .charge = charge.val1,
+        .error = error.val1,
+        .vbus = vbus_in.val1,
+    };
+    return discharge_read(b);
+}
+#endif
+
+int rethink_pmic_usb_limit_ma(bool *high) {
+#if IS_ENABLED(CONFIG_RETHINK_USB_1500MA)
+    *high = vbus.offer_ua >= VBUS_HIGH_UA;
+    return vbus.limit_ua / 1000;
+#else
+    *high = false;
+    return DT_PROP(DT_NODELABEL(npm1300_charger), vbus_limit_microamp) / 1000;
+#endif
+}
+
 static int pmic_init(void) {
+    // Left on by a reset in the middle of it
+    if (device_is_ready(pmic)) {
+        mfd_npm13xx_reg_write(pmic, VBUSIN_BASE, VBUSIN_SUSPEND, 0U);
+    }
+
 #if IS_ENABLED(CONFIG_RETHINK_USB_1500MA)
     // USB plugged in before boot: the nPM1300 has it, ZMK may report it later
     if (device_is_ready(charger)) {
@@ -491,6 +600,14 @@ static void sample_quiet(void) {}
 #endif // CONFIG_SHELL && CONFIG_SENSOR
 
 void rethink_pmic_quiet(void) {
+    // Only written when on: this is just before the quiet time
+    uint8_t suspended = 0;
+
+    atomic_set(&quiet, 1);
+    if (device_is_ready(pmic) &&
+        mfd_npm13xx_reg_read(pmic, VBUSIN_BASE, VBUSIN_SUSPEND, &suspended) == 0 && suspended) {
+        mfd_npm13xx_reg_write(pmic, VBUSIN_BASE, VBUSIN_SUSPEND, 0U);
+    }
     sample_quiet();
 #if IS_ENABLED(CONFIG_RETHINK_USB_1500MA)
     atomic_set(&vbus_quiet, 1);

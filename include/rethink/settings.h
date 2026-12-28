@@ -42,6 +42,8 @@ struct rethink_setting {
     const char *name;
     // One sentence, or NULL
     const char *help;
+    // What can go wrong with it, or NULL: Studio shows it so that it is seen
+    const char *warning;
     // NULL for none
     const char *unit;
     enum rethink_setting_type type;
