@@ -10,8 +10,8 @@
 // battery's: its current (the nPM1300 measures it in steps of 1.1 mA) grows
 // evenly with the duty cycle, about 5 mA per 1 % on an E580, for as long as
 // BUCK1 and the boost converter keep up, and flattens once they don't. But the
-// reading may flatten by itself: on the E580 at 50 mA from 12 % up, where a
-// meter showed 76 mA at 15 % and 95 at 20. So that alone is no limit: up to the
+// reading may flatten by itself: on the E580 at 50 mA from 12 to 14 %, and 75
+// at 20 %, where a meter showed 95. So that alone is no limit: up to the
 // highest duty cycle now in use the test goes on, and then leaves it to the
 // eye. The nPM1300 only measures the discharge current, so with USB plugged in the board
 // runs from the battery meanwhile (rethink_pmic_run_from_battery); USB, and

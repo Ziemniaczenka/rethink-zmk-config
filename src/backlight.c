@@ -48,9 +48,8 @@ BUILD_ASSERT(DT_NUM_INST_STATUS_OKAY(DT_DRV_COMPAT) == 1, "Exactly one rethink,b
 #define HAS(prop) DT_INST_NODE_HAS_PROP(0, prop)
 
 // The most the setting max_duty takes, to try a keyboard out; above the
-// Kconfig range (20) BUCK1 may not keep up
+// keyboard's default BUCK1 may not keep up
 #define DUTY_LIMIT 50
-#define KCONFIG_DUTY_LIMIT 20
 
 // ZMK's brightness at the low one of the two steps (CONFIG_ZMK_BACKLIGHT_BRT_STEP
 // on keyboards)
@@ -652,9 +651,9 @@ static int cmd_max(const struct shell *sh, size_t argc, char **argv) {
     if (max < 0) {
         return max;
     }
-    if (max > KCONFIG_DUTY_LIMIT) {
+    if (max > CONFIG_RETHINK_BACKLIGHT_MAX_DUTY) {
         shell_warn(sh, "Above %d%%: BUCK1 (200 mA) may not keep up; watch VLED_BL and BL_5V",
-                   KCONFIG_DUTY_LIMIT);
+                   CONFIG_RETHINK_BACKLIGHT_MAX_DUTY);
     }
 
     int err = rethink_setting_set(&rethink_settings_3_backlight, SET_MAX_DUTY, max,

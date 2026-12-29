@@ -13,7 +13,7 @@ How the adapter and Control Board are assembled ([Hardware options](#hardware-op
 | `CONFIG_RETHINK_BOOST_FITTED` | y | U4 (n on Mezz_no_BL, FFC1) | n: the backlight is never powered |
 | `CONFIG_RETHINK_BOOST_EN_TIED` | n | Adapter JP2 closed | BOOST_EN (P0_1) left as an input |
 | `CONFIG_RETHINK_BACKLIGHT_SUPPLY_BUCK1` / `_VBAT` / `_VSYS` | BUCK1 | Control Board R62 / R59 (VBAT) / VSYS on the next revision | BUCK1: the regulator is switched with the backlight |
-| `CONFIG_RETHINK_BACKLIGHT_MAX_DUTY` | 10 (range 1-20), 20 on `rethink_e480` and `rethink_e580` | | Duty cycle at 100 % brightness, to stay within the supply's current. 10 % until a keyboard is measured; the E580 takes about 5 mA from the battery per 1 %, the E480 about 10. The default of the setting [Highest duty cycle](settings.md#the-settings), which goes up to 50; `backlight max` changes it until reboot |
+| `CONFIG_RETHINK_BACKLIGHT_MAX_DUTY` | 10 (range 1-50), 20 on `rethink_e480`, 30 on `rethink_e580` | | Duty cycle at 100 % brightness, to stay within the supply's current. 10 % until a keyboard is measured; the E580 takes about 5 mA from the battery per 1 %, the E480 about 10. The default of the setting [Highest duty cycle](settings.md#the-settings), which goes up to 50; `backlight max` changes it until reboot |
 | `CONFIG_RETHINK_TP1_SUPPLY_5V` / `_3V3` | 5V | Adapter JP6 (+ JP4, JP5) | Read by the pointing stick driver |
 | `CONFIG_RETHINK_TP2_SUPPLY_3V3` / `_5V` | 3V3 | Adapter JP7 (+ JP8, JP9) | Read by the pointing stick driver |
 | `CONFIG_RETHINK_TP2_RESET_PULL_UP` / `_DOWN` | pull-up | Adapter R22 / R23 | Read by the pointing stick driver |
@@ -65,7 +65,7 @@ Those that are also a [setting](settings.md#the-settings) are only its default.
 | `CONFIG_RETHINK_ADAPTER_TEST` | n | `adapter` shell commands for bring-up (set by the `rethink-usb-shell` snippet) |
 | `CONFIG_RETHINK_MATRIX` | if `rethink,matrix` in DT | Matrix with expander columns, direct keys and ghost-key blocking |
 | `CONFIG_RETHINK_BACKLIGHT` | if `rethink,backlight` in DT | Backlight power chain, PWM and interlock (use with `CONFIG_ZMK_BACKLIGHT`) |
-| `CONFIG_RETHINK_BACKLIGHT_LOW_PCT`, `CONFIG_RETHINK_BACKLIGHT_FULL_PCT` | 50, 100; 40, 80 on `rethink_e480` | The two steps of Fn+Space, in % of `CONFIG_RETHINK_BACKLIGHT_MAX_DUTY`; the defaults of their [settings](settings.md#the-settings) |
+| `CONFIG_RETHINK_BACKLIGHT_LOW_PCT`, `CONFIG_RETHINK_BACKLIGHT_FULL_PCT` | 50, 100; 40, 80 on `rethink_e480`; 33, 66 on `rethink_e580` | The two steps of Fn+Space, in % of `CONFIG_RETHINK_BACKLIGHT_MAX_DUTY`; the defaults of their [settings](settings.md#the-settings) |
 | `CONFIG_RETHINK_BACKLIGHT_TEST` | y with Studio or a shell | The [backlight self-test](diagnostics.md#backlight-self-test) |
 | `CONFIG_RETHINK_BACKLIGHT_RAMP_MS` | 250 | Brightness changes (Fn+Space, idle, power-off) ramp over this long, even in perceived brightness; 0 = at once |
 | `CONFIG_RETHINK_BACKLIGHT_RESTORE` | n | The backlight's last step at each start (ZMK saves it 3 s after a change, `CONFIG_ZMK_SETTINGS_SAVE_DEBOUNCE`); n: each start as the first (`CONFIG_ZMK_BACKLIGHT_ON_START`, off on the FFC2 shields). Either way it stays off until the settings are loaded |

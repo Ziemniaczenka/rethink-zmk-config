@@ -1,12 +1,13 @@
 # Flashing a release
 
-Updating the keyboard's firmware without building it. The images are on the [releases page](https://github.com/Ziemniaczenka/rethink-zmk-config/releases), one `.signed.bin` per keyboard:
+Updating the keyboard's firmware without building it. The images are on the [releases page](https://github.com/Ziemniaczenka/rethink-zmk-config/releases), one `.signed.bin` per keyboard, for those with a case:
 
 | Keyboard | File |
 | --- | --- |
 | T420 (ISO or ANSI) | `rethink_t420.signed.bin` |
 | E480 | `rethink_e480.signed.bin` |
-| Others | `rethink_l420`, `_t60`, `_t430`, `_t480`, `_e580` |
+
+For the others (L420, T60, T430, T480, E580) [build](../README.md#building) it; both ways below take that file too.
 
 ## From the browser
 
@@ -42,4 +43,9 @@ Bluetooth pairings, the [settings](settings.md) and a keymap saved in [ZMK Studi
 
 ## Making a release
 
-Push a tag: `git tag v0.1.0`, `git push origin v0.1.0`. The Build workflow builds every shield and drafts a release with the keyboards' images; publish it on GitHub. The update page then offers its images after a minute or two; drafts and pre-releases don't show there.
+1. Rewrite `.github/release-notes.md`; `@TAG@` in it becomes the tag. A keyboard joins the release by its shield's name in `RELEASED` in `.github/workflows/build.yml`.
+2. Push `main` and wait for its Build to pass.
+3. Push a tag: `git tag v0.1.0`, `git push origin v0.1.0`. The Build workflow builds every shield and drafts a release with those keyboards' images.
+4. Try the draft's images on the keyboards, then publish it on GitHub.
+
+The update page then offers its images after a minute or two; drafts and pre-releases don't show there.

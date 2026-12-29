@@ -21,12 +21,12 @@ A keyboard shows those of its own parts. The defaults come from Kconfig ([config
 | | After switching on: as it was left, F1-F11, or the symbols | as left | |
 | | LED lights: with the symbols, with F1-F11 (as on newer ThinkPads), or never | with the symbols | |
 | | LED off when unused, on battery | 180 s | 0 (never) to 1800 |
-| Backlight | Brightness of the first step and of the second, in percent of the highest duty cycle | 50, 100 %, E480 40, 80 % | 10-100 |
+| Backlight | Brightness of the first step and of the second, in percent of the highest duty cycle | 50, 100 %, E480 40, 80 %, E580 33, 66 % | 10-100 |
 | | Off when unused, on battery | 30 s | 0 (never) to 600 |
 | | Off when unused, with USB power | never | 0 (never) to 600 |
 | | Remember after switching off | off | |
 | | *Fading* | 250 ms | 0-2000 |
-| | *Highest duty cycle*: what 100 % brightness is. Over about 20 % the supply may not keep up: flicker, or a restart. The [self-test](diagnostics.md#backlight-self-test) finds how high a keyboard may go. After a start that was cut short, the backlight stays dark whatever "Remember" says | 10 %, E480 and E580 20 % | 1-50 |
+| | *Highest duty cycle*: what 100 % brightness is. Too high, the supply doesn't keep up: flicker, or a restart. The [self-test](diagnostics.md#backlight-self-test) finds how high a keyboard may go. After a start that was cut short, the backlight stays dark whatever "Remember" says | 10 %, E480 20 %, E580 30 % | 1-50 |
 | Status LEDs | Brightness of the white ones, of the RGB one | 80 % | 0-100 |
 | | On or off: switching on, switching off, plugging in USB, stick keys, embedded keypad, backlight level, charging, charged, low battery, connected | on | |
 | | Connecting, at most | 10 s | 0 (off) to 60 |
