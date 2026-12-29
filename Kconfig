@@ -766,6 +766,7 @@ config RETHINK_RESET_DIAG
 	select REBOOT
 	select THREAD_NAME
 	select THREAD_STACK_INFO
+	select EXTRA_EXCEPTION_INFO
 	help
 	  Reads and clears the reset cause (hwinfo) at boot. Before a reset it
 	  records, in the last 256 bytes of RAM, a fatal error (thread, pc,

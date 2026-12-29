@@ -290,8 +290,12 @@ static int cmd_stat(const struct shell *sh, size_t argc, char **argv) {
     shell_print(sh, "Wheel resolution multiplier (this host): %d, sideways %d", m.wheel + 1,
                 m.hor_wheel + 1);
 #endif
-    shell_print(sh, "Sent: %u bytes; %u not clocked in, %u not acknowledged", s.tx_bytes,
-                s.tx_timeouts, s.tx_nacks);
+    shell_print(sh, "Sent: %u bytes; %u not clocked in, %u not acknowledged, %u without a reply",
+                s.tx_bytes, s.tx_timeouts, s.tx_nacks, s.unanswered);
+    if (now) {
+        shell_print(sh, "Streaming: %s by the stick; switched on again %u times",
+                    s.confirmed ? "confirmed" : "not confirmed", s.stream_retries);
+    }
     if (s.period_us) {
         shell_print(sh, "Clock period: %u us last (%u kHz), %u-%u us", s.period_us,
                     1000 / s.period_us, s.period_min_us, s.period_max_us);

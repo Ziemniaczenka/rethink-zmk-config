@@ -121,6 +121,12 @@ BUILD_ASSERT(DT_NUM_INST_STATUS_OKAY(DT_DRV_COMPAT) == 1, "Exactly one rethink,t
 #define PS2_ENABLE 0xf4
 #define PS2_DISABLE 0xf5
 #define PS2_SET_RATE 0xf3
+// Answered with three bytes: flags (bit 5 is streaming on, bits 7 and 3 are
+// always 0), the resolution (0-3) and the report rate
+#define PS2_STATUS 0xe9
+#define PS2_STATUS_STREAMING 0x20
+#define PS2_STATUS_ALWAYS_0 0x88
+#define PS2_RESOLUTION_MAX 3
 #define PS2_SELF_TEST_OK 0xaa
 #define TP_READ_ID 0xe1
 #define TP_COMMAND 0xe2
@@ -356,6 +362,8 @@ static K_MUTEX_DEFINE(start_lock);
 
 static struct rethink_tp_stats stats;
 static bool powered;
+// The stick has told whether it streams (E9) since it was powered on
+static bool tells_streaming;
 // Uptime (ms) when the last reset ended (pin released, or reset command
 // acknowledged); the self-test result follows it
 static int64_t reset_end;
@@ -603,6 +611,7 @@ int rethink_tp_power_on(void) {
     }
 
     memset(&stats, 0, sizeof(stats));
+    tells_streaming = false;
     k_msleep(setting(RETHINK_TP_RESET_MS));
 
     // Listening before the reset ends: the self-test result follows it
@@ -817,6 +826,7 @@ static int command_wait(uint8_t cmd, k_timeout_t ack_timeout) {
             continue;
         }
         if (rethink_tp_read(&reply, timeout) != 0) {
+            stats.unanswered++;
             out = PS2_RESEND;
             timeout = REPLY_TIMEOUT;
             continue;
@@ -839,25 +849,76 @@ static int command(uint8_t cmd) { return command_wait(cmd, REPLY_TIMEOUT); }
 static void note_use(void) { atomic_set(&last_use, k_uptime_get_32()); }
 
 // Streaming on (F4) or off (F5), sent again until acknowledged: both may be
-// repeated. Packet bytes may come before the acknowledge of F5 (a packet
-// already on its way: dropped) and instead of a lost one of F4 (streaming
-// is on).
-static int stream_set(bool on) {
+// repeated. Packet bytes may come before the acknowledge: dropped.
+static int stream_command(bool on) {
     for (int attempt = 0; attempt < 3; attempt++) {
         int64_t end = k_uptime_get() + REPLY_MS;
-        uint8_t byte;
+        uint8_t byte = 0;
 
         if (rethink_tp_write(on ? PS2_ENABLE : PS2_DISABLE)) {
             continue;
         }
         while (rethink_tp_read(&byte, K_MSEC(MAX(end - k_uptime_get(), 0))) == 0) {
-            if (byte == PS2_ACK || (on && byte != PS2_RESEND)) {
+            if (byte == PS2_ACK) {
                 return 0;
             }
             if (byte == PS2_RESEND) {
                 break;
             }
         }
+        if (byte != PS2_RESEND) {
+            stats.unanswered++;
+        }
+    }
+    return -EIO;
+}
+
+// Asks the stick whether it streams: 1 yes, 0 no, negative without an answer
+static int streaming(void) {
+    for (int attempt = 0; attempt < 3; attempt++) {
+        uint8_t status[3];
+        uint8_t byte;
+
+        if (command(PS2_STATUS) == 0 &&
+            read_reply(status, sizeof(status), REPLY_TIMEOUT) == 0 &&
+            !(status[0] & PS2_STATUS_ALWAYS_0) && status[1] <= PS2_RESOLUTION_MAX) {
+            return (status[0] & PS2_STATUS_STREAMING) != 0;
+        }
+        // The rest of a late answer would mix with the next one: until it is
+        // quiet, or for so long if the stick is moved
+        int64_t end = k_uptime_get() + 2 * REPLY_MS;
+
+        while (k_uptime_get() < end && rethink_tp_read(&byte, REPLY_TIMEOUT) == 0) {
+        }
+    }
+    return -EIO;
+}
+
+// Streaming on or off. A stick that is silent because it doesn't stream looks
+// like one nobody touches, so once switched on it is asked. One that never
+// answered the question is taken at its acknowledge.
+static int stream_set(bool on) {
+    for (int attempt = 0; attempt < 3; attempt++) {
+        int err = stream_command(on);
+
+        if (err || !on) {
+            return err;
+        }
+
+        int now = streaming();
+
+        tells_streaming = tells_streaming || now >= 0;
+        stats.confirmed = now > 0;
+        if (now > 0) {
+            return 0;
+        }
+        if (!tells_streaming) {
+            LOG_WRN("The stick doesn't tell whether it streams");
+            return 0;
+        }
+        stats.stream_retries++;
+        LOG_WRN("The stick acknowledged streaming but %s: again",
+                now ? "doesn't confirm it" : "doesn't stream");
     }
     return -EIO;
 }
@@ -1081,6 +1142,7 @@ static int start_stick(void) {
     }
 
     pkt_len = 0;
+    pkt_broken = false;
     pointing = true;
     note_use();
 
@@ -1622,6 +1684,9 @@ int rethink_tp_write(uint8_t byte) {
     // Inhibit; the ISR ignores this falling edge
     state = LINK_INHIBIT;
     gpio_pin_set_raw(clk.port, clk.pin, 0);
+    // What came before this byte doesn't answer it: a late second acknowledge
+    // would be taken for this one's, and each answer after it for the next's
+    k_msgq_purge(&rx_queue);
     k_busy_wait(INHIBIT_US);
 
     tx_byte = byte;

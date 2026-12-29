@@ -14,6 +14,8 @@
 bool rethink_reset_diag_cause(char *buf, size_t len);
 // What was recorded before it, in one line. False if nothing was.
 bool rethink_reset_diag_record(char *buf, size_t len);
+// More about a recorded fatal error, a line each from 0. False past the last.
+bool rethink_reset_diag_detail(int line, char *buf, size_t len);
 
 // The last reset's cause and what the firmware recorded just before it (a
 // fatal error or a stalled system work queue), for "ble log"

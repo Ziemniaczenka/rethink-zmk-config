@@ -7,7 +7,8 @@
 // boot) and a record written just before it.
 //
 // - A fatal error (fault, assert, stack overflow) records the thread, its
-//   pc and lr and the code addresses on its stack, then reboots at once.
+//   pc, lr, sp and r4-r11, the fault status and address, and the code
+//   addresses on its stack, then reboots at once.
 //   Without this Zephyr halts, and the watchdog resets the board 8 s later.
 // - A stall: the system work queue, which feeds the watchdog, ran nothing
 //   for STALL_MS. A timer interrupt records what the work queue waits on,
@@ -81,6 +82,12 @@ struct record {
     uint32_t uptime_ms;
     // Fatal: 1 if in an interrupt
     uint32_t in_isr;
+    // Fatal: the fault status register, the address at fault (if cfsr has it
+    // valid), the stack pointer at the exception frame, r4-r11
+    uint32_t cfsr;
+    uint32_t fault_addr;
+    uint32_t sp;
+    uint32_t regs[8];
     // Stall: the work queue's thread state and what it waits on
     uint32_t wq_state;
     uint32_t wq_pended_on;
@@ -139,19 +146,9 @@ static uintptr_t stack_end(const struct k_thread *thread, uintptr_t sp) {
     return sp >= start && sp < end ? end : 0;
 }
 
-// pc and lr from the exception frame at sp, and the code addresses above it
-// up to end
-static void note_frame(struct trace *t, uintptr_t sp, uintptr_t end) {
-    // r0-r3, r12, lr, pc, xpsr
-    const uint32_t *frame = (const uint32_t *)sp;
-    int n = 0;
-
-    if (!sp || sp % 4 || sp + 8 * sizeof(uint32_t) > end) {
-        return;
-    }
-    t->lr = frame[5];
-    t->pc = frame[6];
-    for (const uint32_t *p = frame + 8; (uintptr_t)p < end && n < TRACE_LEN; p++) {
+// The code addresses from p up to end
+static void note_addrs(struct trace *t, const uint32_t *p, uintptr_t end) {
+    for (int n = 0; (uintptr_t)p < end && n < TRACE_LEN; p++) {
         if (code_addr(*p)) {
             t->addr[n++] = *p;
         }
@@ -159,12 +156,66 @@ static void note_frame(struct trace *t, uintptr_t sp, uintptr_t end) {
 }
 
 #if STALLS
+// pc and lr from the exception frame at sp, and the code addresses above it
+// up to end
+static void note_frame(struct trace *t, uintptr_t sp, uintptr_t end) {
+    // r0-r3, r12, lr, pc, xpsr
+    const uint32_t *frame = (const uint32_t *)sp;
+
+    if (!sp || sp % 4 || sp + 8 * sizeof(uint32_t) > end) {
+        return;
+    }
+    t->lr = frame[5];
+    t->pc = frame[6];
+    note_addrs(t, frame + 8, end);
+}
+
 // A thread stopped with its exception frame at sp
 static void note_thread(struct trace *t, struct k_thread *thread, uintptr_t sp) {
     note_name(t, thread);
     note_frame(t, sp, stack_end(thread, sp));
 }
 #endif
+
+// esf is a copy on the interrupt stack: the frame itself, with the stack above
+// it, is where the stack pointer of the code at fault was
+static void note_fault(struct record *r, const struct k_thread *thread,
+                       const struct arch_esf *esf) {
+    const struct __extra_esf_info *extra = &esf->extra_info;
+    uintptr_t end;
+
+    r->running.pc = esf->basic.pc;
+    r->running.lr = esf->basic.lr;
+    r->cfsr = extra->cfsr;
+    if (extra->cfsr & SCB_CFSR_MMARVALID_Msk) {
+        r->fault_addr = extra->mmfar;
+    } else if (extra->cfsr & SCB_CFSR_BFARVALID_Msk) {
+        r->fault_addr = extra->bfar;
+    }
+    if (extra->callee) {
+        // v1-v8, r4 to r11, are its first members
+        memcpy(r->regs, extra->callee, sizeof(r->regs));
+    }
+
+    if (extra->exc_return & EXC_RETURN_MODE) {
+        r->sp = __get_PSP();
+        end = stack_end(thread, r->sp);
+    } else {
+        // 0 if not known
+        r->in_isr = 1;
+        r->sp = extra->msp;
+        end = r->sp >= CONFIG_SRAM_BASE_ADDRESS && r->sp < LINKED_RAM_END
+                  ? MIN(r->sp + 1024, LINKED_RAM_END)
+                  : 0;
+    }
+    if (end && r->sp % 4 == 0) {
+        // r0-r3, r12, lr, pc, xpsr; with floating point s0-s15, fpscr and a
+        // reserved word
+        size_t words = extra->exc_return & EXC_RETURN_FTYPE ? 8 : 26;
+
+        note_addrs(&r->running, (const uint32_t *)r->sp + words, end);
+    }
+}
 
 void k_sys_fatal_error_handler(unsigned int reason, const struct arch_esf *esf) {
     struct record r = {
@@ -175,16 +226,11 @@ void k_sys_fatal_error_handler(unsigned int reason, const struct arch_esf *esf) 
     };
 
     struct k_thread *thread = k_current_get();
-    uintptr_t sp = (uintptr_t)esf;
-    uintptr_t end = stack_end(thread, sp);
 
     note_name(&r.running, thread);
-    // Not on the thread's stack: on the interrupt stack
-    if (!end && sp >= CONFIG_SRAM_BASE_ADDRESS && sp < LINKED_RAM_END) {
-        r.in_isr = 1;
-        end = MIN(sp + 1024, LINKED_RAM_END);
+    if (esf) {
+        note_fault(&r, thread, esf);
     }
-    note_frame(&r.running, sp, end);
     save(&r);
 
     // No LOG_PANIC: the logs can't leave over USB from here
@@ -297,7 +343,10 @@ static const char *fatal_str(uint32_t reason) {
     case K_ERR_KERNEL_PANIC:
         return "panic";
     default:
-        return "ARM fault";
+        return reason >= K_ERR_ARM_SECURE_GENERIC  ? "security fault"
+               : reason >= K_ERR_ARM_USAGE_GENERIC ? "usage fault"
+               : reason >= K_ERR_ARM_BUS_GENERIC   ? "bus fault"
+                                                   : "memory fault";
     }
 }
 
@@ -316,6 +365,50 @@ bool rethink_reset_diag_record(char *buf, size_t len) {
     snprintk(buf, len, "%s in %s at %u s, pc %08x lr %08x, build %08x", what, last.running.name,
              last.uptime_ms / 1000, last.running.pc, last.running.lr, last.build);
     return true;
+}
+
+static size_t hex_words(char *buf, size_t len, const uint32_t *words, int n) {
+    size_t pos = 0;
+
+    buf[0] = '\0';
+    for (int i = 0; i < n && pos + 9 < len; i++) {
+        pos += snprintk(buf + pos, len - pos, "%s%08x", i ? " " : "", words[i]);
+    }
+    return pos;
+}
+
+bool rethink_reset_diag_detail(int line, char *buf, size_t len) {
+    if (last.kind != KIND_FATAL) {
+        return false;
+    }
+
+    size_t pos;
+    int n = 0;
+
+    switch (line) {
+    case 0:
+        pos = snprintk(buf, len, "reason %u, fault status %08x, sp %08x%s", last.reason, last.cfsr,
+                       last.sp, last.in_isr ? ", in an interrupt" : "");
+        if (pos < len && (last.cfsr & (SCB_CFSR_MMARVALID_Msk | SCB_CFSR_BFARVALID_Msk))) {
+            snprintk(buf + pos, len - pos, ", at address %08x", last.fault_addr);
+        }
+        return true;
+    case 1:
+        pos = snprintk(buf, len, "r4-r11: ");
+        hex_words(buf + pos, len - pos, last.regs, ARRAY_SIZE(last.regs));
+        return true;
+    case 2:
+        while (n < TRACE_LEN && last.running.addr[n]) {
+            n++;
+        }
+        pos = snprintk(buf, len, "stack: ");
+        if (!hex_words(buf + pos, len - pos, last.running.addr, n)) {
+            snprintk(buf + pos, len - pos, "no code addresses");
+        }
+        return true;
+    default:
+        return false;
+    }
 }
 
 #if IS_ENABLED(CONFIG_SHELL)
@@ -343,6 +436,10 @@ void rethink_reset_diag_print(const struct shell *sh) {
                     last.uptime_ms % 1000, last.reason, fatal_str(last.reason),
                     last.in_isr ? "in an interrupt during" : "in");
         print_trace(sh, &last.running);
+        // The stack's addresses, the last line, are in the trace
+        for (int i = 0; i < 2 && rethink_reset_diag_detail(i, buf, sizeof(buf)); i++) {
+            shell_print(sh, "  %s", buf);
+        }
         break;
     case KIND_STALL:
         // The work queue's trace stays empty when it was the one running

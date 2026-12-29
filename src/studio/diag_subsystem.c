@@ -41,7 +41,7 @@ struct row {
     char value[107];
 };
 
-#define ROWS 56
+#define ROWS 64
 #define GROUPS 8
 
 static struct row rows[ROWS];

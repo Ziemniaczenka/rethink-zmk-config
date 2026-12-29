@@ -51,6 +51,9 @@ static void read_keyboard(void) {
     diag_row("Last start", crash, "%s", buf);
     if (rethink_reset_diag_record(buf, sizeof(buf))) {
         diag_row("Recorded before it", true, "%s", buf);
+        for (int i = 0; rethink_reset_diag_detail(i, buf, sizeof(buf)); i++) {
+            diag_row(i ? "" : "Details", true, "%s", buf);
+        }
     }
 #endif
 #if IS_ENABLED(CONFIG_RETHINK_ADAPTER)
@@ -200,7 +203,11 @@ static void read_stick(void) {
              : rethink_tp_powered()            ? "starting"
                                                : "off");
     if (rethink_tp_pointing()) {
-        diag_row("Report rate", false, "%d/s", rethink_tp_rate_now());
+        diag_row("Report rate", false, "%d/s, rate or settings changed %u times",
+                 rethink_tp_rate_now(), s.rate_changes);
+        // A silent stick looks like one nobody touches
+        diag_row("Sends movement", !s.confirmed, "%s, switched on again %u times",
+                 s.confirmed ? "yes, says the stick" : "the stick didn't say", s.stream_retries);
     }
     if (s.start_ms) {
         diag_row("Last start took", false, "%u ms", s.start_ms);
@@ -210,6 +217,8 @@ static void read_stick(void) {
              s.lost, s.resent);
     diag_row("Bytes with errors", false, "%u of %u",
              s.framing + s.parity + s.gaps + s.overruns, s.bytes);
+    diag_row("Commands to it", false, "%u bytes, %u not taken, %u without an answer", s.tx_bytes,
+             s.tx_timeouts + s.tx_nacks, s.unanswered);
 }
 
 static const char *recalibrate(void) {

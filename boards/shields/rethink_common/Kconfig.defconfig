@@ -39,3 +39,12 @@ config USBD_CDC_ACM_STACK_SIZE
 # the board 8 s later. Shell builds record it first (src/reset_diag.c).
 config RESET_ON_FATAL_ERROR
     default y
+
+# Zephyr would print a trace of the stack before that, to a log nobody sees: 21 KB
+# of tables, and a walk over a stack that may be damaged before the record is
+# written. The record has the stack's addresses.
+config EXCEPTION_STACK_TRACE
+    default n
+
+config ARCH_STACKWALK
+    default n

@@ -121,7 +121,7 @@ void rethink_tp_set_raw(void);
 void rethink_tp_resume(void);
 
 // One byte to the stick: inhibit, request to send, 8 data bits, odd parity,
-// stop, and the stick's acknowledge bit. Its reply (0xFA, ...) arrives
+// stop, and the stick's acknowledge bit. Drops the bytes queued before. Its reply (0xFA, ...) arrives
 // through rethink_tp_read() while raw. -ETIMEDOUT if the stick doesn't clock
 // the byte in, -EIO if it doesn't acknowledge it, -ENODEV while powered off.
 int rethink_tp_write(uint8_t byte);
@@ -147,6 +147,9 @@ struct rethink_tp_stats {
     uint32_t tx_bytes;  // sent and acknowledged
     uint32_t tx_timeouts;
     uint32_t tx_nacks;
+    uint32_t unanswered;     // sent, but no reply came in time
+    uint32_t stream_retries; // acknowledged streaming but didn't stream: again
+    bool confirmed;          // the stick said that it streams, when last asked
     uint16_t period_us; // clock period of the last received byte
     uint16_t period_min_us;
     uint16_t period_max_us;

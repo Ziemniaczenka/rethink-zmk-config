@@ -8,10 +8,10 @@ The Diagnostics tab ([ReThink's Studio](studio.md#rethinks-studio), keyboard unl
 
 | Group | Shows | Buttons |
 | --- | --- | --- |
-| Keyboard | Firmware (release or commit), time since the start, why it started, a crash recorded before that, the adapter board, errors shown on the LEDs | Try the LEDs |
+| Keyboard | Firmware (release or commit), time since the start, why it started, a crash recorded before that with its details, the adapter board, errors shown on the LEDs | Try the LEDs |
 | Power | Battery level and voltage, current in or out of it, charging, what the USB source offers | |
 | Bluetooth | What the keyboard types over, the selected profile, each connection's report interval, latency and timeout | |
-| Pointing stick | On or off and why, report rate, how long its start took, movements lost or sent again, bytes with errors | Recalibrate, Restart |
+| Pointing stick | On or off and why, report rate and how often it changed, whether the stick says that it sends movement, how long its start took, movements lost or sent again, bytes with errors, commands without an answer | Recalibrate, Restart |
 | Backlight | Whether a backlit keyboard was detected (without one it stays locked), the duty cycle now | Run the self-test, Stop |
 
 A triangle marks what isn't as it should be.
@@ -35,26 +35,26 @@ Bluetooth connections and the cause of the last reset, from the shell (`-Snippet
 
 `ble log` lists what happened to the connections since boot, with times: each connection (address, profile, interval), disconnection with its reason (0x08 supervision timeout: radio contact lost; 0x13 ended by the host; 0x15 host powering off or sleeping; 0x3e failed to be established), encryption (security level, or the error), new connection parameters, and USB unplugged, powered or connected. It starts with the uptime and the cause of the last reset (watchdog, software, power-on or brown-out, USB or a key waking it from System OFF, ...), so a keyboard that rebooted shows it, and what was recorded just before (`CONFIG_RETHINK_RESET_DIAG`, kept in the last 256 bytes of RAM, which the linker leaves unused and a reset keeps):
 
-- **Fatal error** (fault, assert, stack overflow): the reason, the thread (or an interrupt), its pc and lr and the code addresses on its stack. The board then reboots at once (`software`); Zephyr would otherwise halt until the watchdog reset it 8 s later.
+- **Fatal error** (fault, assert, stack overflow): the reason, the thread (or an interrupt), its pc and lr, the fault status (CFSR) and the address at fault, sp and r4-r11, and the code addresses on its stack. The board then reboots at once (`software`); Zephyr would otherwise halt until the watchdog reset it 8 s later.
 - **Stall:** the system work queue, which feeds the watchdog, ran nothing for 4 s. A timer interrupt records the work queue's state and the object it waits on, its code addresses, and the thread running instead with its pc, lr and code addresses; the watchdog resets the board a few seconds later. A watchdog reset with nothing recorded means the timer interrupt didn't run: the system timer stopped, or interrupts took all the time.
 
-Look the addresses up with the `.elf` of the build that wrote the record: the record carries that build's end of code, and `ble log` names the file, `out\elf\<artifact>-<that address>.elf`. E.g. in the build container (`.\build.ps1 -Shell`): `/opt/zephyr-sdk-*/gnu/arm-zephyr-eabi/bin/arm-zephyr-eabi-addr2line -f -p -e out/elf/rethink_t420-rethink-usb-shell-0007a2c4.elf 0x0002a1b3`. Builds with ZMK Studio instead of the shell record fatal errors too, not stalls; the Diagnostics page shows the first line. Builds with neither keep no record, but a fatal error reboots them at once (`CONFIG_RESET_ON_FATAL_ERROR`, set in `rethink_common/Kconfig.defconfig`) instead of halting until the watchdog. `diag crash` and `diag stall` test both records. `kernel thread stacks` shows how much of each thread's stack was ever used. `ble log clear` empties the event list. The same events appear in the log as `rethink_ble`.
+Look the addresses up with the `.elf` of the build that wrote the record: the record carries that build's end of code, and `ble log` names the file, `out\elf\<artifact>-<that address>.elf`. E.g. in the build container (`.\build.ps1 -Shell`): `/opt/zephyr-sdk-*/gnu/arm-zephyr-eabi/bin/arm-zephyr-eabi-addr2line -f -p -e out/elf/rethink_t420-rethink-usb-shell-0007a2c4.elf 0x0002a1b3`. Builds with ZMK Studio instead of the shell record fatal errors too, not stalls; the Diagnostics page shows them. Builds with neither keep no record, but a fatal error reboots them at once (`CONFIG_RESET_ON_FATAL_ERROR`, set in `rethink_common/Kconfig.defconfig`) instead of halting until the watchdog. `diag crash` and `diag stall` test both records. `kernel thread stacks` shows how much of each thread's stack was ever used. `ble log clear` empties the event list. The same events appear in the log as `rethink_ble`.
 
 ## Errors on the LEDs
 
-The RGB LED blinks red and the four white LEDs show the error's number in binary: LED 1 counts 1, LED 2 counts 2, LED 3 counts 4, LED 4 counts 8. Several errors follow each other, each for 1 s with 1 s of dark. They show for 15 s after an error occurs (a [setting](settings.md#the-settings)) and again after plugging in USB. `leds stat` lists the standing ones by name, `leds error <1-15> [0|1]` sets or clears one to try the display.
+The RGB LED blinks red and the four white LEDs show the error's number in binary, from the right: LED 1 counts 1, LED 2 counts 2, LED 3 counts 4, LED 4 counts 8. In the table, ⬜ is lit and ⬛ dark, left to right as on the board (LED 4 to 1). Several errors follow each other, each for 1 s with 1 s of dark. They show for 15 s after an error occurs (a [setting](settings.md#the-settings)) and again after plugging in USB. `leds stat` lists the standing ones by name, `leds error <1-15> [0|1]` sets or clears one to try the display.
 
 | Number | White LEDs | Meaning | Goes away |
 | --- | --- | --- | --- |
-| 1 | 1 | Adapter board not found at boot: its I2C expander didn't answer | At a boot with the adapter |
-| 2 | 2 | Adapter board stopped answering: 5 I2C transfers failed in a row | When it answers again |
-| 3 | 1, 2 | Pointing stick doesn't answer: cable, supply jumpers, or no stick | When it starts: Fn+F8 tries again |
-| 4 | 3 | Pointing stick failed its self-test | As 3 |
-| 5 | 1, 3 | Pointing stick left off: its last switch-on reset the board (weak battery) | With USB power, or Fn+F8 |
-| 6 | 2, 3 | A matrix row stays low after its column is released: shorted | When a pressed key's row comes back up |
-| 7 | 1, 2, 3 | Restarted after a crash or a hang (the Diagnostics page or `ble log` has the record) | Once shown with USB in, or at the next boot |
-| 8 | 4 | The keyboard had switched itself off after resets in a row on battery | Once shown with USB in, or at the next boot |
-| 9 | 1, 4 | Charger error (the nPM1300's error register, `leds stat`) | When the charger clears it |
+| 1 | ⬛⬛⬛⬜ | Adapter board not found at boot: its I2C expander didn't answer | At a boot with the adapter |
+| 2 | ⬛⬛⬜⬛ | Adapter board stopped answering: 5 I2C transfers failed in a row | When it answers again |
+| 3 | ⬛⬛⬜⬜ | Pointing stick doesn't answer: cable, supply jumpers, or no stick | When it starts: Fn+F8 tries again |
+| 4 | ⬛⬜⬛⬛ | Pointing stick failed its self-test | As 3 |
+| 5 | ⬛⬜⬛⬜ | Pointing stick left off: its last switch-on reset the board (weak battery) | With USB power, or Fn+F8 |
+| 6 | ⬛⬜⬜⬛ | A matrix row stays low after its column is released: shorted | When a pressed key's row comes back up |
+| 7 | ⬛⬜⬜⬜ | Restarted after a crash or a hang (the Diagnostics page or `ble log` has the record) | Once shown with USB in, or at the next boot |
+| 8 | ⬜⬛⬛⬛ | The keyboard had switched itself off after resets in a row on battery | Once shown with USB in, or at the next boot |
+| 9 | ⬜⬛⬛⬜ | Charger error (the nPM1300's error register, `leds stat`) | When the charger clears it |
 
 ## Feedback to keys
 
