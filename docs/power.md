@@ -1,10 +1,10 @@
 # Power
 
-Powering off (System OFF or ship mode), the nPM1300 PMIC on the Control Board, and the surge when the pointing stick switches on. Current measurements: [roadmap](roadmap.md) (idle current, pointing stick power) and [Keyboard power](https://github.com/Ziemniaczenka/ReThink_Keyboard/blob/main/docs/keyboard_power.md) in the hardware repository.
+Powering off (System OFF or ship mode), the nPM1300 PMIC on the Control Board, and the surge when the pointing stick switches on. Current measurements: [Idle current](#idle-current), the [pointing stick's](pointing-stick.md#current) and [Keyboard power](https://github.com/Ziemniaczenka/ReThink_Keyboard/blob/main/docs/keyboard_power.md) in the hardware repository.
 
 ## Power off
 
-`src/power.c` switches the stick, the adapter, the backlight and all LEDs off, then enters System OFF (about 2 µA on the profiler with the T420 and its adapter, 2026-11-13; 37 µA with the E580 while KBD_BL_DTCT rested on its pull-up, which the keyboard grounds: about 35 µA, see the [roadmap](roadmap.md)), or the nPM1300's ship mode, where everything is off, BUCK2 included, and only USB wakes the board. Plugging in USB always wakes the board, which then boots afresh. Four reasons:
+`src/power.c` switches the stick, the adapter, the backlight and all LEDs off, then enters System OFF (about 2 µA on the profiler with the T420 and its adapter, 2026-11-13; 37 µA with the E580 while KBD_BL_DTCT rested on its pull-up, which the keyboard grounds: about 35 µA), or the nPM1300's ship mode, where everything is off, BUCK2 included, and only USB wakes the board. Plugging in USB always wakes the board, which then boots afresh. Four reasons:
 
 - **Wired mode without USB:** with the switch on wired and no USB power, after 3 s. Moving the switch to Bluetooth wakes it too; the pairing button and the keys do nothing.
 - **Low battery:** first, under 3.4 V, the backlight goes off (`CONFIG_RETHINK_BACKLIGHT_LOW_BATTERY_OFF_MV`); it can be switched on again with USB power or over 3.5 V, never by itself. Then on battery, under 3.3 V in three readings 10 s apart (`CONFIG_RETHINK_LOW_BATTERY_OFF_MV`): ship mode (`CONFIG_RETHINK_LOW_BATTERY_SHIP_MODE`), so a stray key can't drain the cell further. The voltage comes from framework-cb's fuel gauge rather than its level, which depends on the battery model. A T420 runs with its stick from a good cell at 3.15 V, so 3.3 V leaves margin.
@@ -42,7 +42,20 @@ Switching the stick's supply on (TP_3V3, Control Board P3.12: at boot, with Fn+F
   `tp stat` shows why the stick is off. Resets in a row from anything else end in ship mode ([Power off](#power-off)).
 - **Bench and profiler:** a reservoir capacitor across the battery input at the board: 100 µF carried the E580 to 3.2 V on the bench, the T420 on the EFM32 kit needed 1000 µF. Low-leakage (ceramic or polymer; an electrolytic can leak µA, though one measured 230 nA). 100 µF on BUCK2's output instead (the Control Board's nPM_out2, or LED_3V3 on the adapter) stops the board from starting at all (0.8 mA, steady). Or a meter on its 10 A range, or bridged with a wire while switching on.
 - **Hardware options**, for a next revision, against weak cells, best first (also in the hardware repository's [adapter notes](https://github.com/Ziemniaczenka/ReThink_Keyboard/blob/main/docs/adapter_notes.md#for-a-next-revision)):
-  1. **Adapter: a load switch with a set rise time** on TP_3V3 in front of the stick and the pump, e.g. TPS22917 or TPS22918 (SOT-23-6, 1-5.5 V, rise time set by a capacitor on CT; aim for about 1 ms), switched on by its own input. C3 moves behind it, about 1 µF stays in front. The switch-on then draws about 20 µF × 3.3 V / 1 ms ≈ 70 mA. Works from any source, for any stick, on a stock Control Board. For a 5 V stick the pump's own start remains: less capacitance on TP_5V, or the 5 V boost converter with a set soft start that the roadmap already suggests instead of the pump (for efficiency).
+  1. **Adapter: a load switch with a set rise time** on TP_3V3 in front of the stick and the pump, e.g. TPS22917 or TPS22918 (SOT-23-6, 1-5.5 V, rise time set by a capacitor on CT; aim for about 1 ms), switched on by its own input. C3 moves behind it, about 1 µF stays in front. The switch-on then draws about 20 µF × 3.3 V / 1 ms ≈ 70 mA. Works from any source, for any stick, on a stock Control Board. For a 5 V stick the pump's own start remains: less capacitance on TP_5V, or the 5 V boost converter with a set soft start instead of the pump, which is also more efficient.
   2. ~~**Adapter: a reservoir on LED_3V3**~~ (BUCK2's output): ruled out, with 100 µF there the board doesn't start (above).
   3. **A reservoir on VBAT**, as on the bench: VBAT doesn't reach the adapter (only through Control Board R59, not fitted), so it is a Control Board or battery cable change.
   4. **Control Board: a slower Q2**, a capacitor from its P-FET's gate to its drain (TP_VDD) with a smaller R20 so it still turns off quickly. Rework of Framework's board, not for stock boards.
+
+## Idle current
+
+On battery, measured with a multimeter:
+
+| Setup | Connected | Advertising |
+| --- | --- | --- |
+| `rethink_l420`, adapter and keyboard | 1.58 mA | |
+| `rethink_l420`, adapter, no keyboard | 1.58 mA | 1.7 mA |
+| `rethink_bare_tester`, bare Control Board | 1.6 mA | 1.7 mA |
+| Caps Lock LED on (`rethink_t420`) | +1.9 mA | |
+
+About 1.5 mA of it comes from the Control Board and the firmware, not from the adapter or the keyboard, and the radio adds little. That is a lot for ZMK; the cause isn't found yet.

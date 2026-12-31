@@ -34,8 +34,8 @@ Those that are also a [setting](settings.md#the-settings) are only its default.
 | `CONFIG_RETHINK_PAIRING_BUTTON_RESET_MS` | 7000 | Hold time with Esc or Delete for the stock keymap or settings |
 | `CONFIG_RETHINK_PAIRING_BUTTON_USB_RECOVERY` | y | Bootloader when the button is held while plugging in USB, also with a battery connected |
 | `CONFIG_RETHINK_PAIRING_BUTTON_RECOVERY_MS` | 10000 | Hold time to reboot into the bootloader with USB plugged in, 0 = off; without USB power a hold this long is ignored |
-| `CONFIG_RETHINK_SETTINGS_STUDIO` | y with Studio | The [settings](settings.md) in ReThink's Studio |
-| `CONFIG_RETHINK_DIAG` | y with Studio | The [diagnostics](diagnostics.md#in-rethinks-studio) in ReThink's Studio |
+| `CONFIG_RETHINK_SETTINGS_STUDIO` | y with Studio | The [settings](settings.md) in ReThink Studio |
+| `CONFIG_RETHINK_DIAG` | y with Studio | The [diagnostics](diagnostics.md#in-rethink-studio) in ReThink Studio |
 | `CONFIG_RETHINK_POWER` | y | Power off (System OFF with everything off) and its reasons below; `power` shell commands |
 | `CONFIG_RETHINK_LOW_BATTERY_OFF_MV` | 3300 | Power off on battery below this voltage, until USB; 0 = never |
 | `CONFIG_RETHINK_BACKLIGHT_LOW_BATTERY_OFF_MV` | 3400 | Backlight off on battery under this voltage (three readings 10 s apart); it can be switched on again with USB power or 100 mV over it, never by itself; 0 = never |

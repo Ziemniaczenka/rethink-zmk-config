@@ -1,11 +1,11 @@
-The first release of the ReThink keyboard firmware, for two ThinkPad keyboards on the ReThink adapter and Framework's Wireless Touchpad Keyboard Control Board.
+First release of the ReThink keyboard firmware, for two ThinkPad keyboards on the ReThink adapter and Framework's Wireless Touchpad Keyboard Control Board.
 
 | Keyboard | File |
 | --- | --- |
 | ThinkPad T420 | `rethink_t420.signed.bin` |
 | ThinkPad E480 | `rethink_e480.signed.bin` |
 
-**Install:** open the [update page](https://ziemniaczenka.github.io/rethink-zmk-config/) in Chrome or Edge, hold the pairing button while plugging in USB until the green LED stays on, and press "Update the keyboard". More, also for the command line: [Flashing a release](https://github.com/Ziemniaczenka/rethink-zmk-config/blob/@TAG@/docs/flashing.md).
+**Install:** open the [update page](https://ziemniaczenka.github.io/rethink-zmk-config/) in a browser on a computer (not Safari), hold the pairing button while plugging in USB until the green LED stays on, and press "Update the keyboard". More, also for the command line: [Flashing a release](https://github.com/Ziemniaczenka/rethink-zmk-config/blob/@TAG@/docs/flashing.md).
 
 ## What it does
 

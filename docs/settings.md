@@ -1,6 +1,6 @@
 # Settings
 
-Settings that change while the keyboard runs, on the Settings page of [ReThink's Studio](studio.md#rethinks-studio).
+Settings that change while the keyboard runs, on the Settings page of [ReThink Studio](studio.md#rethink-studio).
 
 ## The settings
 

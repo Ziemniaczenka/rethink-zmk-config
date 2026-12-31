@@ -1,6 +1,6 @@
 # Using the keyboard
 
-What the shields come with. Everything on the keys can be changed in [ZMK Studio](../README.md#zmk-studio), on the keyboards that have it.
+What the shields come with. Everything on the keys can be changed in [ZMK Studio](studio.md), on the keyboards that have it.
 
 ## Switch and pairing button
 
@@ -14,7 +14,7 @@ Both are on the Control Board.
 | Hold it 3 s, then let go | Forgets the active profile's computer, to pair another one. Remove the keyboard on the old computer too |
 | Hold it with **Esc** for 7 s | The stock keymap, also when the key that unlocks Studio is gone. All LEDs blink three times |
 | Hold it with **Delete** for 7 s | The stock settings. All LEDs blink three times |
-| Hold it while plugging in USB | The bootloader, for [flashing](../README.md#flashing): let go once the green LED lights |
+| Hold it while plugging in USB | The bootloader, for [flashing](flashing.md): let go once the green LED lights |
 | Hold it 10 s with USB plugged in | The same |
 
 Tapping and the 3 s hold need the switch on Bluetooth. Esc and Delete go by their place on the keyboard, whatever the keymap has there, and leave the Bluetooth pairings alone. A hold over 10 s without USB does nothing, as it may be a bag pressing the button.

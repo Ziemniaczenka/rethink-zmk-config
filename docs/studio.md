@@ -1,45 +1,56 @@
 # ZMK Studio
 
-[ZMK Studio](https://zmk.dev/docs/features/studio) changes the keymap from a browser or its app, without building or flashing. On `rethink_t420`, `rethink_e480`, `rethink_t480` and `rethink_e580`; not in builds with the `rethink-usb-log` or `rethink-usb-shell` snippet, which use its USB serial port.
+Changing the keymap and settings from a browser, without building or flashing, on the T420, T480, E480 and E580. There are two versions:
+
+| | [ReThink Studio](https://ziemniaczenka.github.io/rethink-studio/) | [zmk.studio](https://zmk.studio/), the official one |
+| --- | --- | --- |
+| Keymap | yes | yes |
+| [Settings](settings.md), [diagnostics](diagnostics.md#in-rethink-studio), [export and import](#export-and-import) | yes | no |
+| Browsers, on a computer | any with Web Serial: Chrome, Edge, Firefox 151 or later, but not Safari | the same, but in Firefox its keys can't be clicked |
+| App, also over Bluetooth | no | [yes](https://zmk.studio/download) |
 
 ## Connecting
 
-1. **Over USB:** the mode switch on wired, then [zmk.studio](https://zmk.studio/) in Chrome or Edge ([not Firefox or Zen](#rethinks-studio)), or the [app](https://zmk.studio/download). Pick the keyboard's serial port.
-   **Over Bluetooth:** the mode switch on Bluetooth, connected to the computer; the app only (on Linux the browser too).
-   Studio talks over whichever of the two the keyboard types on.
-2. Unlock the keyboard when Studio asks:
+1. Put the switch on wired and plug in USB.
+2. Open Studio, press USB and pick the keyboard.
+3. Unlock the keyboard when Studio asks: Fn+ThinkVantage on the T420, Fn+F12 (the star) on the others. It locks again after 10 minutes unused, or when it disconnects.
 
-   | Keyboard | Unlock |
-   | --- | --- |
-   | T420 | Fn+ThinkVantage |
-   | E480, T480, E580 | Fn+F12 (the star) |
+Over Bluetooth, put the switch on Bluetooth and use the official app (on Linux the browser works too). Studio talks over whichever of the two the keyboard types on.
 
-   It locks again after 10 minutes unused, or when it disconnects.
+Builds with the `rethink-usb-log` or `rethink-usb-shell` snippet don't have Studio, as they use its USB serial port.
+
+## Changing something
+
+- **Keymap:** click a key, then choose below what it does. The layers are on the left: the base, Fn and, on the T420, the embedded keypad.
+- **Settings** (ReThink Studio): the pointing stick, the backlight, the LEDs, when things switch off and [more](settings.md#the-settings).
+
+A change is in effect at once. **Save** keeps it, **Discard** takes back everything since the last save.
+
+To undo everything, use "Restore Stock Settings" in the menu under the keyboard's name, or [the pairing button](#locked-out).
 
 ## What it can change
 
 - What every key does on each layer, Fn and the embedded keypad included; the layers' names and order; two spare layers.
 - Besides ZMK's own behaviors, it offers "Pointing Stick" (on/off, recalibrate, press-to-select, what the middle button does, report rate) and "Status LEDs" (battery level). Fn+F8 with its modifiers is "Stick Key", followed by what each does.
-- Settings, such as the stick's speed or the LEDs: only in [ReThink's Studio](#rethinks-studio).
 
 The picture shows ISO and ANSI at once, as one firmware runs both: the ISO keyboard's `\` and `#` take a part of the ANSI keyboard's left Shift and Enter. Keys your keyboard lacks do nothing.
 
-## ReThink's Studio
+## ReThink Studio
 
 [ReThink Studio](https://ziemniaczenka.github.io/rethink-studio/) is a [fork](https://github.com/Ziemniaczenka/rethink-studio) of ZMK Studio. Connecting and remapping work the same; it adds:
 
-- A Settings page: the pointing stick, the backlight, the LEDs, when things switch off when unused, and the keys' debounce ([all of them](settings.md#the-settings)). In effect at once, kept with Save, like the keymap. Needs firmware from 2026-12-25 or later.
-- A Diagnostics page: battery, Bluetooth, pointing stick, backlight, the last restart's cause, and a few tests ([what it shows](diagnostics.md#in-rethinks-studio)). Needs firmware from 2026-12-28 or later.
+- A Settings page: the pointing stick, the backlight, the LEDs, when things switch off when unused, and the keys' debounce ([all of them](settings.md#the-settings)).
+- A Diagnostics page: battery, Bluetooth, pointing stick, backlight, the last restart's cause, and a few tests ([what it shows](diagnostics.md#in-rethink-studio)).
 - [Export and import](#export-and-import) of the keymap and the settings.
-- What a key does with Ctrl, Alt or Shift held, one per line below the keyboard, for keys the keymap gives several actions (Fn+F8). To see only: they are set in the keymap file. Needs firmware from 2026-12-25 or later.
+- What a key does with Ctrl, Alt or Shift held, one per line below the keyboard, for keys the keymap gives several actions (Fn+F8). To see only: they are set in the keymap file.
 - Names on all keys, also the layer, stick and media ones.
-- Firefox and Zen: zmk.studio's keys have no width there, so only their letters show and can't be clicked.
+- Keys that can be clicked in Firefox and Zen, too.
 
 To run it from a checkout, with [Node.js](https://nodejs.org/): `npm ci` once, then `npm run dev`, and open <http://localhost:5173>.
 
 ## Export and import
 
-Only in [ReThink's Studio](#rethinks-studio), in the menu under the keyboard's name.
+Only in [ReThink Studio](#rethink-studio), in the menu under the keyboard's name.
 
 - **Export…** downloads one file with the keymap and the settings, as they are now, saved or not: a backup, or for another keyboard of the same model.
 - **Import…** shows first what a file would change and what this keyboard can't take over; tick the keymap, the settings or both. It is in effect at once; Save keeps it, one Undo takes it all back.
