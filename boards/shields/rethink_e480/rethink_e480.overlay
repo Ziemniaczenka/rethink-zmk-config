@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: MIT
  *
  * ThinkPad E480 keyboard on FFC2: the 40-pin matrix cable and the 12-pin
- * cable (TrackPoint, backlight), US ANSI or ISO. The same keys in the same
+ * cable (pointing stick, backlight), US ANSI or ISO. The same keys in the same
  * places as the T480's (rethink_t480), and the same matrix: scanned with
  * scripts/matrix_scan.py on an ANSI keyboard, 84 keys, all at the T480's
  * positions.

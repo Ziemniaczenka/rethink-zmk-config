@@ -16,7 +16,7 @@
  * KBDID0-2 (Mezzanine 25, 27, 29) meet the adapter's backlight PWM, GND and
  * BL_5V: no backlight here, so P1.17 stays unused and JP3 must stay open.
  * The Caps Lock LED (Mezzanine 21) follows the host; the power, mute and mic
- * mute LEDs rest on their pull-ups. The TrackPoint (Mezzanine 37-40) is TP1,
+ * mute LEDs rest on their pull-ups. The stick (Mezzanine 37-40) is TP1,
  * a mouse; its three buttons under the space bar are wired to the stick.
  */
 

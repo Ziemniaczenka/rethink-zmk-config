@@ -20,7 +20,7 @@
  * adapter JP3. Close JP3 for a backlit T430 only: on other Mezzanine
  * keyboards pin 29 is KBDID2, which may be grounded. The interlock keeps the
  * boost off unless pin 21 reads a backlit keyboard. The mute and mic mute
- * LEDs rest on their pull-ups. The TrackPoint (Mezzanine 37-40) is TP1 at
+ * LEDs rest on their pull-ups. The pointing stick (Mezzanine 37-40) is TP1 at
  * 5 V, a mouse, as on rethink_t420.
  */
 

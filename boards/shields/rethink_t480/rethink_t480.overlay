@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: MIT
  *
  * ThinkPad T480 keyboard on FFC2: the 36-pin matrix cable and the 12-pin
- * cable (TrackPoint, backlight), UK ISO or US ANSI. Mapped with
+ * cable (pointing stick, backlight), UK ISO or US ANSI. Mapped with
  * scripts/matrix_scan.py on a UK ISO keyboard (85 keys): every key is at its
  * T420 position (rethink_t420). On that keyboard U, I, O and P never
  * registered (a broken trace in it) and J registers at the lightest touch,
@@ -15,7 +15,7 @@
  * alone (no key there). The Caps Lock LED follows the host, the Fn lock LED
  * &fnl; the mute and mic mute LEDs rest on their pull-ups. The backlight is on
  * the 12-pin cable (BL_5V, PWM), unlocked only when the keyboard grounds
- * KBD_BL_DTCT. The TrackPoint is TP2 (adapter JP7, JP8, JP9 at 1-2: 3.3 V), a
+ * KBD_BL_DTCT. The stick is TP2 (adapter JP7, JP8, JP9 at 1-2: 3.3 V), a
  * mouse; its three buttons come over the matrix cable (pins 33-35) to the
  * adapter and on to the stick.
  */

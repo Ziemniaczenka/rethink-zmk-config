@@ -29,7 +29,7 @@
  * Fn+C (charge) shows the battery level on the Control Board's white LEDs.
  *
  * Fn+F8 (airplane mode on the keycap, which has no key code) switches the
- * TrackPoint on and off; Ctrl+Fn+F8 recalibrates it, with the hands off the
+ * pointing stick on and off; Ctrl+Fn+F8 recalibrates it, with the hands off the
  * stick; Shift+Fn+F8 switches scrolling with the middle button held on and
  * off (off: a plain middle button, for programs that pan with it), kept in
  * flash. The T480's and E580's sticks have no press-to-select (clicking by
@@ -55,7 +55,7 @@
 
 / {
     behaviors {
-        // Fn+F8: TrackPoint on/off; with Ctrl: recalibrate; with Shift:
+        // Fn+F8: pointing stick on/off; with Ctrl: recalibrate; with Shift:
         // middle-button scrolling on/off. No press-to-select: this
         // generation's sticks lack it
         tp_f8: tp_f8 {

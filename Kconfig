@@ -95,7 +95,7 @@ choice RETHINK_TP1_SUPPLY
 	prompt "Mezzanine/FFC1 pointing stick supply (adapter JP6, JP4, JP5)"
 	default RETHINK_TP1_SUPPLY_5V
 	help
-	  Used by the TrackPoint support. JP4 and JP5 must match JP6.
+	  Used by the pointing stick driver. JP4 and JP5 must match JP6.
 
 config RETHINK_TP1_SUPPLY_5V
 	bool "5 V from the charge pump, through the level shifter (default)"
@@ -109,7 +109,7 @@ choice RETHINK_TP2_SUPPLY
 	prompt "FFC2 pointing stick supply (adapter JP7, JP8, JP9)"
 	default RETHINK_TP2_SUPPLY_3V3
 	help
-	  Used by the TrackPoint support. JP8 and JP9 must match JP7.
+	  Used by the pointing stick driver. JP8 and JP9 must match JP7.
 
 config RETHINK_TP2_SUPPLY_3V3
 	bool "TP_3V3, level shifter bypassed (default)"
@@ -123,7 +123,7 @@ choice RETHINK_TP2_RESET_PULL
 	prompt "FFC2 pointing stick reset resistor"
 	default RETHINK_TP2_RESET_PULL_UP
 	help
-	  Used by the TrackPoint support. The Mezzanine/FFC1 reset (TP1_RST)
+	  Used by the pointing stick driver. The Mezzanine/FFC1 reset (TP1_RST)
 	  only has the R14 pull-up.
 
 config RETHINK_TP2_RESET_PULL_UP
@@ -577,7 +577,7 @@ config RETHINK_TRACKPOINT_SLOW_IDLE
 	  After 2 s without movement the stick reports at 80/s; its first
 	  movement packet brings the set rate back, with about 10 ms without
 	  packets while it changes. For rates that measure the force more
-	  often than 80/s per the TrackPoint specification (60, 100, 200).
+	  often than 80/s per the stick's specification (60, 100, 200).
 	  With a T420 stick at 100/s: 19.1 instead of 20.5 mA while still.
 	  For sticks where a faster rate is worth having.
 
@@ -588,7 +588,7 @@ config RETHINK_TRACKPOINT_SENSITIVITY
 	help
 	  The stick's force scale before its transfer function: 128 is x1.0,
 	  0-255 is x0 to x1.99; 192 is x1.5. The stick's power-on value is 128
-	  (the TrackPoint specification, and Linux). Written to the stick after
+	  (the stick's specification, and Linux). Written to the stick after
 	  each start; "tp set sensitivity" changes it and keeps it in flash.
 
 config RETHINK_TRACKPOINT_NEG_INERTIA
@@ -597,7 +597,7 @@ config RETHINK_TRACKPOINT_NEG_INERTIA
 	range 0 255
 	help
 	  Boosts changes of force, so the pointer starts and stops more
-	  sharply; 0 is off. Power-on value 6. IBM sticks only (TrackPoint ID
+	  sharply; 0 is off. Power-on value 6. IBM sticks only (stick ID
 	  01, the T420's), as are the speed and drift time.
 
 config RETHINK_TRACKPOINT_SPEED

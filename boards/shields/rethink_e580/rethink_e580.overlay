@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: MIT
  *
  * ThinkPad E580 keyboard with numpad on FFC2: the 40-pin matrix cable and
- * the 12-pin cable (TrackPoint, backlight), US ANSI or ISO. Mapped with
+ * the 12-pin cable (pointing stick, backlight), US ANSI or ISO. Mapped with
  * scripts/matrix_scan.py on a US ANSI keyboard (105 keys): the main block
  * is at the T420's positions (rethink_t420), the numpad on DRV16/17 and on
  * SENSE2/3 x DRV9/11/12. The ISO keyboard's # (RC(6,7)) and \ right of
@@ -13,7 +13,7 @@
  * The Caps Lock and Num Lock LEDs follow the host, the Fn lock LED &fnl; the
  * mute and mic mute LEDs rest on their pull-ups. The backlight is on the 12-pin cable
  * (BL_5V, PWM), unlocked only when the keyboard grounds KBD_BL_DTCT. The
- * TrackPoint is TP2 as on rethink_t480 (3.3 V), a mouse; its buttons come
+ * pointing stick is TP2 as on rethink_t480 (3.3 V), a mouse; its buttons come
  * over the matrix cable (pins 33-35) to the stick.
  */
 

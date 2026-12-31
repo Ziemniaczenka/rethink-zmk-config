@@ -21,7 +21,7 @@
  * have none and are left out. Fn+Space cycles the backlight: low, high, off.
  *
  * Fn+F5 (wireless on the keycap, which has no key code) switches the
- * TrackPoint on and off; Ctrl+Fn+F5 recalibrates it, with the hands off the
+ * pointing stick on and off; Ctrl+Fn+F5 recalibrates it, with the hands off the
  * stick; Alt+Fn+F5 switches press-to-select (clicking by pressing the stick)
  * on and off; Shift+Fn+F5 switches scrolling with the middle button held on
  * and off (off: a plain middle button, for programs that pan with it). Both
@@ -43,7 +43,7 @@
 
 / {
     behaviors {
-        // Fn+F5: TrackPoint on/off; with Ctrl: recalibrate; with Alt:
+        // Fn+F5: pointing stick on/off; with Ctrl: recalibrate; with Alt:
         // press-to-select on/off; with Shift: middle-button scrolling on/off
         tp_f5: tp_f5 {
             compatible = "zmk,behavior-mod-morph";

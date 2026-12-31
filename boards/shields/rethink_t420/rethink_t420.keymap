@@ -21,7 +21,7 @@
  * arrows. Battery, wireless, camera, hibernate, ThinkLight and zoom have none
  * and are left out.
  *
- * Fn+F8 (pointing device) switches the TrackPoint on and off; Ctrl+Fn+F8
+ * Fn+F8 (pointing device) switches the pointing stick on and off; Ctrl+Fn+F8
  * recalibrates it, with the hands off the stick; Alt+Fn+F8 switches
  * press-to-select (clicking by pressing the stick) on and off; Shift+Fn+F8
  * switches scrolling with the middle button held on and off (off: a plain
@@ -55,7 +55,7 @@
 
 / {
     behaviors {
-        // Fn+F8: TrackPoint on/off; with Ctrl: recalibrate; with Alt:
+        // Fn+F8: pointing stick on/off; with Ctrl: recalibrate; with Alt:
         // press-to-select on/off; with Shift: middle-button scrolling on/off
         tp_f8: tp_f8 {
             compatible = "zmk,behavior-mod-morph";

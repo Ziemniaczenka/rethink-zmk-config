@@ -5,7 +5,7 @@
  * ThinkPad L420 keyboard on FFC1: the 30-pin matrix cable in J4. ISO, 85
  * keys, mapped with scripts/matrix_scan.py on two Norwegian L420 keyboards;
  * the comments name the keys by their UK ISO legends.
- * The TrackPoint and its buttons are on the 8-pin cable (J5), not in the
+ * The pointing stick and its buttons are on the 8-pin cable (J5), not in the
  * matrix: TP1, a mouse.
  * The keyboard has no backlight and no
  * status LEDs: BUCK1 stays off from boot and the expander's LED pins rest on

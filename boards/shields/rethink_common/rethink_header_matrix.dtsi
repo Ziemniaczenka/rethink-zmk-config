@@ -4,7 +4,7 @@
  *
  * 8x15 matrix on the Control Board header pins the adapter uses, for testers
  * that run on a bare Control Board: KSI0-7 (P0.00-P0.07) by KSO0-14.
- * KSO15/16 (P1.15/P1.16) are the TrackPoint PS/2 lines and KSO17 (P1.17) the
+ * KSO15/16 (P1.15/P1.16) are the stick PS/2 lines and KSO17 (P1.17) the
  * backlight PWM on the adapter, so they are left out. Short a KSI pin to a
  * KSO pin to press a key. Polarity matches the ThinkPad matrices: columns
  * driven low, rows pulled up. Row r, column c = position r*15 + c.

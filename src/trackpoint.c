@@ -152,7 +152,7 @@ static const struct rethink_setting_choice rates[] = {{10}, {20}, {40}, {60}, {8
 BUILD_ASSERT(VALID_RATE(RATE) && VALID_RATE(RATE_USB),
              "PS/2 sample rates: 10, 20, 40, 60, 80, 100, 200");
 
-// Force measurements a second at a report rate (TrackPoint specification
+// Force measurements a second at a report rate (stick specification
 // 2.4.6): never under 80
 static int conversions(int rate) { return rate == 60 ? 120 : rate >= 100 ? 100 : 80; }
 
@@ -1108,12 +1108,12 @@ static int start_stick(void) {
         return err;
     }
 
-    // TrackPoints answer with their maker and firmware; other PS/2 mice don't
+    // Pointing sticks answer with their maker and firmware; other PS/2 mice don't
     if (command(TP_READ_ID) == 0 && read_reply(reply, sizeof(reply), REPLY_TIMEOUT) == 0) {
-        LOG_INF("TrackPoint ID %02x, firmware %02x", reply[0], reply[1]);
+        LOG_INF("Pointing stick ID %02x, firmware %02x", reply[0], reply[1]);
         variant = reply[0];
     } else {
-        LOG_INF("No TrackPoint ID: used as a plain PS/2 mouse");
+        LOG_INF("No pointing stick ID: used as a plain PS/2 mouse");
         rethink_tp_flush();
         variant = 0;
     }
@@ -1395,7 +1395,7 @@ static void wait_packet_end(void) {
 }
 
 // A packet with an error is asked for again before the stick's next one
-// (TrackPoint specification 2.4.2). Otherwise a lost packet could take a
+// (stick specification 2.4.2). Otherwise a lost packet could take a
 // button change with it.
 static void resend_locked(void) {
     // The packets before it go out first

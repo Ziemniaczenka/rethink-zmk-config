@@ -11,7 +11,7 @@
  *
  * Include after rethink_adapter.dtsi, then a physical layout: the keyboard
  * shield's own, or rethink_adapter_full_layout.dtsi. KSO15/16 (P1.15/P1.16)
- * are the TrackPoint PS/2 lines and KSO17 (P1.17) the backlight PWM, so
+ * are the pointing stick PS/2 lines and KSO17 (P1.17) the backlight PWM, so
  * DRV15-17 come from the expander instead.
  */
 

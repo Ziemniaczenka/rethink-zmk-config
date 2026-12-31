@@ -18,7 +18,7 @@
 // queued for rethink_tp_read(). Raw access is for one thread at a time.
 
 // Powers the stick if needed (otherwise resets it with 0xFF), waits for its
-// self-test result, reads its TrackPoint ID and turns streaming on: movement
+// self-test result, reads its ID and turns streaming on: movement
 // and buttons then go to ZMK's pointing input. Runs at boot. Without an
 // answer the stick is powered off again and -ETIMEDOUT returned; -ENODEV
 // without the adapter.

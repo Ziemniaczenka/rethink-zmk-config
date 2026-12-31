@@ -19,7 +19,7 @@
  * (gnd-gpios). The keyboard has no LEDs (Mezzanine 21, 23, 33 and 35 are
  * unconnected). KBDID0-2 (Mezzanine 25, 27, 29) meet the adapter's backlight
  * PWM, GND and BL_5V: P1.17 stays unused and JP3 must stay open. The
- * TrackPoint (Mezzanine 37-40) is TP1, a mouse; its buttons are in the
+ * pointing stick (Mezzanine 37-40) is TP1, a mouse; its buttons are in the
  * T60's palm rest, not on the keyboard.
  */
 

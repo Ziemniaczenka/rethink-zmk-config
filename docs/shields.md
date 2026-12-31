@@ -171,7 +171,7 @@ Zephyr's `i2c` and `gpio` shells are included too, e.g. `i2c scan i2c@c8000` (on
 
 Tests a bare Control Board; no adapter needed. The switch, pairing button, LEDs and power-off work as on the keyboards ([Using the keyboard](keyboard.md), [Power off](power.md#power-off)); the keyboards' shields are built on this one.
 
-- **Matrix:** 8x15 on the header pins the adapter uses: KSI0-7 (P0.00-P0.07) by KSO0-14 (P1.00, P1.01, P1.18, P1.19, P1.04-P1.14). Columns are driven low and rows pulled up, as on the ThinkPad matrices. Short a KSI pin to a KSO pin to press a key. Each position sends a different key (row r, column c = position r*15 + c, see the keymap). KSO15/16 (P1.15/P1.16, TrackPoint) and KSO17 (P1.17, backlight PWM) are left out.
+- **Matrix:** 8x15 on the header pins the adapter uses: KSI0-7 (P0.00-P0.07) by KSO0-14 (P1.00, P1.01, P1.18, P1.19, P1.04-P1.14). Columns are driven low and rows pulled up, as on the ThinkPad matrices. Short a KSI pin to a KSO pin to press a key. Each position sends a different key (row r, column c = position r*15 + c, see the keymap). KSO15/16 (P1.15/P1.16, pointing stick) and KSO17 (P1.17, backlight PWM) are left out.
 - **Pairing button** on P3.10, **USB/Bluetooth switch** on P3.05, both outside the matrix.
 - **P3.11** (Framework's backlight PWM) is disabled. On ReThink it enables the adapter's backlight boost converter.
 - **Name:** "ReThink Tester".
